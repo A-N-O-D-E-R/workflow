@@ -179,40 +179,44 @@ public class ThreadPoolMonitor {
 ### Batch Persistence
 
 ```java
-public class BatchPersistenceDao implements CommonService {
+public class BatchPersistenceDao implements WorkflowStore {
 
     private static final int BATCH_SIZE = 100;
-    private final List<ProcessEntity> processBuffer = new ArrayList<>();
-    private final List<StepEntity> stepBuffer = new ArrayList<>();
+    // Audit-log entries (JSON strings) are buffered; workflow state is written immediately
+    private final Map<Serializable, String> auditBuffer = new LinkedHashMap<>();
 
     @Override
-    public synchronized void saveProcess(ProcessEntity process) {
-        processBuffer.add(process);
-
-        if (processBuffer.size() >= BATCH_SIZE) {
-            flushProcesses();
+    public synchronized void saveOrUpdate(Serializable key, Object value) {
+        if (value instanceof String auditJson) {
+            auditBuffer.put(key, auditJson);
+            if (auditBuffer.size() >= BATCH_SIZE) {
+                flushAuditLogs();
+            }
+        } else {
+            writeNow(key, WorkflowJson.write(value)); // needed for crash recovery
         }
     }
 
-    private void flushProcesses() {
-        if (processBuffer.isEmpty()) return;
+    // get(...) and incrCounter(...) as in a regular store
+
+    private synchronized void flushAuditLogs() {
+        if (auditBuffer.isEmpty()) return;
 
         // Batch insert
         jdbcTemplate.batchUpdate(
-            "INSERT INTO processes (...) VALUES (...)",
-            processBuffer,
+            "INSERT INTO audit_log (...) VALUES (...)",
+            new ArrayList<>(auditBuffer.entrySet()),
             BATCH_SIZE,
-            (ps, process) -> {
+            (ps, entry) -> {
                 // Set parameters
             });
 
-        processBuffer.clear();
+        auditBuffer.clear();
     }
 
     @Scheduled(fixedRate = 5000)  // Flush every 5 seconds
     public void scheduledFlush() {
-        flushProcesses();
-        flushSteps();
+        flushAuditLogs();
     }
 }
 ```
@@ -518,7 +522,7 @@ public class WorkflowBenchmark {
     @Setup
     public void setup() {
         WorkflowService.init(10, 30000, "-");
-        CommonService dao = new InMemoryDao();
+        WorkflowStore dao = new InMemoryDao();
         runtimeService = WorkflowService.instance()
             .getRunTimeService(dao, factory, handler, null);
         workflowJson = loadWorkflowDefinition();

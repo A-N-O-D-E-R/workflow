@@ -51,7 +51,7 @@ public class WorkflowConfiguration {
 
     @Bean
     public RuntimeService runtimeService(
-            CommonService dao,
+            WorkflowStore dao,
             WorkflowComponantFactory factory,
             EventHandler eventHandler) {
         return workflowService().getRunTimeService(
@@ -59,7 +59,7 @@ public class WorkflowConfiguration {
     }
 
     @Bean
-    public CommonService dao(DataSource dataSource) {
+    public WorkflowStore dao(DataSource dataSource) {
         return new PostgresDao(dataSource);
     }
 }
@@ -194,7 +194,7 @@ public class WorkflowHealthController {
     private RuntimeService runtimeService;
 
     @Autowired
-    private CommonService dao;
+    private WorkflowStore dao;
 
     @GetMapping("/health/workflow")
     public WorkflowHealth checkHealth() {
@@ -237,10 +237,10 @@ public class WorkflowHealthController {
 public class WorkflowMetricsCollector {
 
     private final MeterRegistry meterRegistry;
-    private final CommonService dao;
+    private final WorkflowStore dao;
 
     public WorkflowMetricsCollector(MeterRegistry meterRegistry,
-                                   CommonService dao) {
+                                   WorkflowStore dao) {
         this.meterRegistry = meterRegistry;
         this.dao = dao;
 

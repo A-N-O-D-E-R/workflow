@@ -4,8 +4,7 @@ Lightweight, embeddable workflow engine: JSON-defined journeys of tasks, singula
 routes, joins, pauses and tickets, with persisted state, crash recovery, work baskets and SLA
 milestones. No server to run.
 
-- Java 25. Runtime dependencies: Jackson, the Jakarta Persistence API (annotations only), SLF4J,
-  and the document/service classes of [`tool`](https://github.com/A-N-O-D-E-R/tools).
+- Java 25. Runtime dependencies: Jackson 3, the Jakarta Persistence API (annotations only), SLF4J.
 - Spring Boot integration: [`workflow-spring-boot-starter`](https://github.com/A-N-O-D-E-R/workflow-springboot-starter).
 - Derived from American Express [Flowret](https://github.com/americanexpress/unify-flowret) — see [NOTICE](NOTICE).
 
@@ -24,12 +23,12 @@ milestones. No server to run.
 ```java
 WorkflowService.init(10, 30000, "-");           // worker threads, idle timeout (ms), id separator
 
-CommonService dao = ...;                         // persistence: your DAO (file, memory, JDBC, JPA via the starter)
+WorkflowStore dao = ...;                         // persistence: your DAO (file, memory, JDBC, JPA via the starter)
 WorkflowComponantFactory factory = ctx -> ...;   // returns the InvokableTask / InvokableRoute for a step
 EventHandler handler = (event, ctx) -> {};       // lifecycle events (start, pend, complete...)
 
 WorkflowDefinition journey =
-        WorkflowDefinitionMapper.toEntity(new JDocument(Files.readString(Path.of("order.json"))));
+        WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(Files.readString(Path.of("order.json"))));
 
 RuntimeService rts = WorkflowService.instance().getRunTimeService(dao, factory, handler, null);
 rts.startCase("order-123", journey, null, null); // runs until the journey pends or ends

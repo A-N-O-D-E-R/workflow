@@ -209,7 +209,7 @@ int maxDepth = 0;
 for (ExecPath path : execPaths) {
     String wb = path.getPendWorkBasket();
     if (!wb.isEmpty()) {
-        int depth = StringUtils.getCount(path.getName(), '.');
+        int depth = Strings.count(path.getName(), '.');
         if (depth > maxDepth) {
             maxDepth = depth;
             pendExecPath = path.getName();
@@ -501,7 +501,7 @@ public class OrphanedCaseDetector {
     
     private static final long ORPHAN_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
     
-    public List<String> findOrphanedCases(CommonService dao) {
+    public List<String> findOrphanedCases(WorkflowStore dao) {
         List<String> orphaned = new ArrayList<>();
         long threshold = System.currentTimeMillis() - ORPHAN_THRESHOLD_MS;
         
@@ -534,8 +534,7 @@ public class OrphanedCaseDetector {
         }
         
         // Check timestamp
-        Document doc = /* load workflow info as document */;
-        Long ts = doc.getLong("$.process_info.ts");
+        Long ts = /* last update time of the case, as recorded by your store */;
         if (ts == null || ts > threshold) {
             return false;
         }

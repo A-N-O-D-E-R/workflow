@@ -2,13 +2,10 @@
 
 package com.anode.workflow.test_parallel_in_dyn_parallel;
 
-import com.anode.tool.StringUtils;
+
 import com.anode.workflow.entities.steps.InvokableRoute;
 import com.anode.workflow.entities.steps.responses.RouteResponse;
 import com.anode.workflow.entities.workflows.WorkflowContext;
-import com.anode.workflow.entities.workflows.WorkflowInfo;
-
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,14 +30,14 @@ public class TestRulePidp implements InvokableRoute {
     String name = pc.getCompName();
 
     while (true) {
-      if (com.anode.tool.StringUtils.compareWithMany(name, "r1_c")) {
+      if ("r1_c".equals(name)) {
         branches.add("1");
         branches.add("2");
         branches.add("3");
         break;
       }
 
-      if (StringUtils.compareWithMany(name, "r2_c")) {
+      if ("r2_c".equals(name)) {
         branches.add("1");
         branches.add("2");
         branches.add("3");

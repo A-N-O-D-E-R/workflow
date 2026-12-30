@@ -90,7 +90,7 @@ Running in production:
 ```java
 // Initialize
 WorkflowService.init(10, 30000, "-");
-CommonService dao = new FileDao("./workflow-data");
+WorkflowStore dao = new FileDao("./workflow-data");
 RuntimeService rts = WorkflowService.instance()
     .getRunTimeService(dao, factory, handler, null);
 

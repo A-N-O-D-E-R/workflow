@@ -3,32 +3,25 @@ package com.anode.workflow.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.document.JDocument;
+import com.anode.workflow.TestResources;
 import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
 import com.anode.workflow.mapper.AbstractMapper;
 import com.anode.workflow.mapper.MilestoneMapper;
 import com.anode.workflow.mapper.WorkflowDefinitionMapper;
 import java.util.List;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class WorkflowJsonTest {
 
-    @BeforeAll
-    static void loadModels() {
-        AbstractMapper.loadModel();
-    }
-
     private static String resource(String name) {
-        return StringUtils.getResourceAsString(WorkflowJsonTest.class, "/workflow_service/" + name);
+        return TestResources.getResourceAsString(WorkflowJsonTest.class, "/workflow_service/" + name);
     }
 
     @Test
     void definitionRoundTrips() {
         WorkflowDefinition definition =
-                WorkflowDefinitionMapper.toEntity(new JDocument(resource("parallel_test.json")));
+                WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(resource("parallel_test.json")));
 
         WorkflowDefinition read = WorkflowJson.read(WorkflowJson.write(definition), WorkflowDefinition.class);
 
@@ -37,7 +30,7 @@ class WorkflowJsonTest {
 
     @Test
     void slaRoundTrips() {
-        List<Milestone> sla = MilestoneMapper.toEntities(new JDocument(resource("test_journey_sla.json")));
+        List<Milestone> sla = MilestoneMapper.toEntities(AbstractMapper.parse(resource("test_journey_sla.json")));
         assertThat(sla).isNotEmpty();
 
         List<?> read = WorkflowJson.read(WorkflowJson.write(sla), List.class);

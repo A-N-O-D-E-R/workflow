@@ -1,10 +1,7 @@
 package com.anode.workflow.storage.db.sql.common.repository;
 
-import com.anode.tool.service.CommonRepository;
 import com.anode.workflow.entities.tickets.Ticket;
-
 import jakarta.persistence.*;
-
 import java.util.*;
 
 public class TicketRepositoryImpl implements CommonRepository<Ticket, Long> {

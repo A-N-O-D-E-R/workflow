@@ -11,7 +11,7 @@ public class TestSlaQueueManager implements SlaQueueManager {
     @Override
     public void enqueue(WorkflowContext pc, List<Milestone> milestones) {
         System.out.println("Received enqueue request. Json below");
-        System.out.println(MilestoneMapper.toJDocument(milestones).getPrettyPrintJson());
+        System.out.println(MilestoneMapper.toPrettyJson(MilestoneMapper.toJson(milestones)));
     }
 
     @Override

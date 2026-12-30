@@ -109,7 +109,7 @@ Replace FileDao with your own implementation:
 
 ```java
 // Use database instead
-CommonService dao = new PostgresDao(dataSource);
+WorkflowStore dao = new PostgresDao(dataSource);
 ```
 
 ## Testing

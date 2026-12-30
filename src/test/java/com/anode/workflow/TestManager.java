@@ -2,9 +2,7 @@ package com.anode.workflow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.document.Document;
-import com.anode.workflow.mapper.AbstractMapper;
+import com.anode.workflow.storage.WorkflowJson;
 import com.anode.workflow.test_singular.TestWorkflowService;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -42,13 +40,11 @@ public class TestManager {
 
         if (isLoaded == false) {
             isLoaded = true;
-            AbstractMapper.loadModel();
             WorkflowService.init(maxThreads, idleTimeout, "-");
             //    WorkflowService.instance().setWriteAuditLog(false);
             //    WorkflowService.instance().setWriteProcessInfoAfterEachStep(false);
         } else {
             WorkflowService.close();
-            AbstractMapper.loadModel();
             WorkflowService.init(maxThreads, idleTimeout, "-");
             //    WorkflowService.instance().setWriteAuditLog(false);
             //    WorkflowService.instance().setWriteProcessInfoAfterEachStep(false);
@@ -63,7 +59,7 @@ public class TestManager {
             boolean writeToConsole, String testCase, String resourcePath) {
         String s = newConsole.toString();
         String output = trimLines(s);
-        String expected = StringUtils.getResourceAsString(TestWorkflowService.class, resourcePath);
+        String expected = TestResources.getResourceAsString(TestWorkflowService.class, resourcePath);
         expected = trimLines(expected);
         assertEquals(expected, output);
         previousConsole.println(
@@ -85,7 +81,7 @@ public class TestManager {
             boolean writeToConsole, String testCase, String resourcePath) {
         String output = getSortedWithoutCrLf(withoutBranchIndexes(newConsole.toString()));
         String expected =
-                StringUtils.getResourceAsString(TestWorkflowService.class, resourcePath);
+                TestResources.getResourceAsString(TestWorkflowService.class, resourcePath);
         assertEquals(getSortedWithoutCrLf(withoutBranchIndexes(expected)), output);
         previousConsole.println(
                 "*********************** Test case successful, test case name -> " + testCase);
@@ -111,7 +107,7 @@ public class TestManager {
             boolean writeToConsole, String testCase, String resourcePath) {
         String s = newConsole.toString();
         String output = getSortedWithoutCrLf(s);
-        String expected = StringUtils.getResourceAsString(TestWorkflowService.class, resourcePath);
+        String expected = TestResources.getResourceAsString(TestWorkflowService.class, resourcePath);
         expected = getSortedWithoutCrLf(expected);
         assertEquals(expected, output);
         previousConsole.println(
@@ -162,7 +158,7 @@ public class TestManager {
             try {
                 String fileName = directory.getCanonicalPath() + "/" + key + ".json";
                 fw = new FileWriter(fileName);
-                fw.write(((Document) d).getPrettyPrintJson());
+                fw.write(d instanceof String text ? text : WorkflowJson.write(d));
                 fw.close();
             } catch (IOException e) {
                 e.printStackTrace();

@@ -228,7 +228,7 @@ public class WorkflowConfig {
 
     @Bean
     public RuntimeService runtimeService(
-            CommonService dao,
+            WorkflowStore dao,
             WorkflowComponantFactory factory,
             EventHandler eventHandler) {
         return workflowService().getRunTimeService(
@@ -236,7 +236,7 @@ public class WorkflowConfig {
     }
 
     @Bean
-    public CommonService dao(DataSource dataSource) {
+    public WorkflowStore dao(DataSource dataSource) {
         return new PostgresDao(dataSource);
     }
 

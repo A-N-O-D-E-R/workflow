@@ -1,8 +1,8 @@
 package com.anode.workflow.entities.workflows.paths;
 
-import com.anode.tool.StringUtils;
 import com.anode.workflow.entities.steps.responses.StepResponseType;
 import com.anode.workflow.service.ErrorHandler;
+import com.anode.workflow.util.Strings;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -69,8 +69,8 @@ public class ExecPath {
     }
 
     public boolean isSibling(ExecPath ep) {
-        int i = StringUtils.getCount(name, '.');
-        int j = StringUtils.getCount(ep.getName(), '.');
+        int i = Strings.count(name, '.');
+        int j = Strings.count(ep.getName(), '.');
         if (i == j) {
             return true;
         } else {
@@ -82,11 +82,11 @@ public class ExecPath {
         String ppn = ".";
 
         // get number of dots in the execpath
-        int num = StringUtils.getCount(name, '.');
+        int num = Strings.count(name, '.');
 
         int num1 = num - 2;
         if (num1 > 0) {
-            int index = StringUtils.getIndexOfChar(name, '.', num1, true);
+            int index = Strings.indexOf(name, '.', num1);
             ppn = name.substring(0, index + 1);
         }
 

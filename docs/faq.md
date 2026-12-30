@@ -98,7 +98,7 @@ Follow this path:
 ```java
 // 1. Initialize
 WorkflowService.init(10, 30000, "-");
-CommonService dao = new FileDao("./workflow-data");
+WorkflowStore dao = new FileDao("./workflow-data");
 RuntimeService rts = WorkflowService.instance()
     .getRunTimeService(dao, factory, handler, null);
 
@@ -274,7 +274,7 @@ WorkflowService.init(10, 60000, "-");  // 60 second timeout
 - **PostgresDao**: PostgreSQL database
 
 **Custom:**
-- Implement `CommonService` interface for any storage
+- Implement `WorkflowStore` interface for any storage
 - Examples: MongoDB, DynamoDB, Redis, MySQL
 
 See [Custom DAO Guide](./persistence/custom-dao.md).
@@ -293,7 +293,7 @@ Use database persistence for production.
 
 1. Implement or use a database DAO:
 ```java
-CommonService dao = new PostgresDao(dataSource);
+WorkflowStore dao = new PostgresDao(dataSource);
 ```
 
 2. Update configuration:
@@ -531,7 +531,7 @@ public class WorkflowConfig {
     }
 
     @Bean
-    public RuntimeService runtimeService(CommonService dao) {
+    public RuntimeService runtimeService(WorkflowStore dao) {
         return workflowService().getRunTimeService(
             dao, factory, handler, null);
     }

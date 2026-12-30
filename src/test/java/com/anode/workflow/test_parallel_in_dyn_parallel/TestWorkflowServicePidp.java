@@ -1,7 +1,5 @@
 package com.anode.workflow.test_parallel_in_dyn_parallel;
 
-import com.anode.tool.document.JDocument;
-import com.anode.tool.service.CommonService;
 import com.anode.workflow.MemoryDao;
 import com.anode.workflow.RouteResponseFactory;
 import com.anode.workflow.StepResponseFactory;
@@ -13,11 +11,13 @@ import com.anode.workflow.entities.steps.responses.StepResponseType;
 import com.anode.workflow.entities.workflows.WorkflowContext;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
 import com.anode.workflow.entities.workflows.WorkflowVariables;
+import com.anode.workflow.mapper.AbstractMapper;
 import com.anode.workflow.mapper.WorkflowDefinitionMapper;
 import com.anode.workflow.service.EventHandler;
 import com.anode.workflow.service.SlaQueueManager;
 import com.anode.workflow.service.WorkflowComponantFactory;
 import com.anode.workflow.service.runtime.RuntimeService;
+import com.anode.workflow.storage.WorkflowStore;
 import java.io.ByteArrayOutputStream;
 import java.lang.invoke.MethodHandles;
 import java.util.List;
@@ -61,7 +61,7 @@ public class TestWorkflowServicePidp {
 
     private static void runJourney(String journey, MemoryDao dao) {
         String json =
-                com.anode.tool.StringUtils.getResourceAsString(
+                com.anode.workflow.TestResources.getResourceAsString(
                         TestWorkflowServicePidp.class, "/workflow_service/" + journey + ".json");
 
         if (dao.get(Object.class, "workflow_journey-3.json ") == null) {
@@ -79,7 +79,7 @@ public class TestWorkflowServicePidp {
     }
 
     private static void init(
-            CommonService dao,
+            WorkflowStore dao,
             WorkflowComponantFactory factory,
             EventHandler handler,
             SlaQueueManager sqm) {
@@ -118,7 +118,7 @@ public class TestWorkflowServicePidp {
 
     public static WorkflowContext startCase(
             String caseId, String journeyJson, WorkflowVariables pvs, List<Milestone> journeySla) {
-        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(new JDocument(journeyJson));
+        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(journeyJson));
         return rts.startCase(caseId, journey, pvs, journeySla);
     }
 }

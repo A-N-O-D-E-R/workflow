@@ -1,7 +1,6 @@
 package com.anode.workflow.sample;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.document.JDocument;
+import com.anode.workflow.TestResources;
 import com.anode.workflow.WorkflowService;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
 import com.anode.workflow.mapper.AbstractMapper;
@@ -23,7 +22,6 @@ public class WorkflowServiceSample {
     public static void main(String[] args) {
         // clear out base directory
         deleteFiles(DIR_PATH);
-        AbstractMapper.loadModel();
         WorkflowService.init(10, 30000, "-");
         WorkflowService.instance().setWriteAuditLog(true);
         WorkflowService.instance().setWriteProcessInfoAfterEachStep(true);
@@ -37,11 +35,11 @@ public class WorkflowServiceSample {
 
         // get the process to run
         String json =
-                StringUtils.getResourceAsString(
+                TestResources.getResourceAsString(
                         WorkflowServiceSample.class, "/workflow_service/sample/order_part.json");
 
         // start the process - 1 is the case id
-        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(new JDocument(json));
+        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(json));
         rts.startCase("1", journey, null, null);
         // resume if we had pended somewhere till an exception is thrown
         try {

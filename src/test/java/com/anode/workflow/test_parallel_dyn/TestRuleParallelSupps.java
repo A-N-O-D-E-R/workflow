@@ -4,16 +4,14 @@ package com.anode.workflow.test_parallel_dyn;
 
 
 
-import java.util.ArrayList;
-import java.util.List;
-
-import com.anode.tool.StringUtils;
 import com.anode.workflow.entities.steps.InvokableRoute;
 import com.anode.workflow.entities.steps.responses.RouteResponse;
 import com.anode.workflow.entities.steps.responses.StepResponseType;
 import com.anode.workflow.entities.workflows.WorkflowContext;
-import com.anode.workflow.entities.workflows.WorkflowVariables;
 import com.anode.workflow.entities.workflows.WorkflowVariable.WorkflowVariableType;
+import com.anode.workflow.entities.workflows.WorkflowVariables;
+import java.util.ArrayList;
+import java.util.List;
 
 
 public class TestRuleParallelSupps implements InvokableRoute {
@@ -39,7 +37,7 @@ public class TestRuleParallelSupps implements InvokableRoute {
     String processSuppsPvName = "process_supps";
 
     while (true) {
-      if (StringUtils.compareWithMany(name, "route_0")) {
+      if ("route_0".equals(name)) {
         Boolean processSupps = pvs.getBoolean(processSuppsPvName);
         if (processSupps == null) {
           pvs.setValue(processSuppsPvName, WorkflowVariableType.BOOLEAN, true);
@@ -53,7 +51,7 @@ public class TestRuleParallelSupps implements InvokableRoute {
         break;
       }
 
-      if (StringUtils.compareWithMany(name, "route_1_c")) {
+      if ("route_1_c".equals(name)) {
         pvs.setValue(execPathPvName, WorkflowVariableType.STRING, pc.getExecPathName());
 
         // simulate 5 supps

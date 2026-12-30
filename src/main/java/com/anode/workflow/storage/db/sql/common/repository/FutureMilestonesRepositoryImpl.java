@@ -1,17 +1,13 @@
 package com.anode.workflow.storage.db.sql.common.repository;
 
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Optional;
-
-import com.anode.tool.service.CommonRepository;
 import com.anode.workflow.entities.sla.FutureMilestones;
-
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityTransaction;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 
 public class FutureMilestonesRepositoryImpl implements CommonRepository<FutureMilestones, Long> {
 

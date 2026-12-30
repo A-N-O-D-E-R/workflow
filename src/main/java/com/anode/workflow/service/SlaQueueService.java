@@ -1,8 +1,8 @@
 package com.anode.workflow.service;
 
-import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.sla.Milestone.Setup;
 import com.anode.workflow.entities.sla.Milestone.SetupOption;
+import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.workflows.WorkflowContext;
 import com.anode.workflow.mapper.MilestoneMapper;
 import java.util.ArrayList;
@@ -25,7 +25,7 @@ public class SlaQueueService {
                     "Case id -> {}, raising sla milestones enqueue event on case start for"
                             + " milestones -> {}",
                     pc.getCaseId(),
-                    MilestoneMapper.toJDocument(newSla).getPrettyPrintJson());
+                    MilestoneMapper.toPrettyJson(MilestoneMapper.toJson(newSla)));
             slaQm.enqueue(pc, newSla);
         }
     }
@@ -46,7 +46,7 @@ public class SlaQueueService {
                     "Case id -> {}, raising sla milestones enqueue event on case restart for"
                             + " milestones -> {}",
                     pc.getCaseId(),
-                    MilestoneMapper.toJDocument(newSla).getPrettyPrintJson());
+                    MilestoneMapper.toPrettyJson(MilestoneMapper.toJson(newSla)));
             slaQm.enqueue(pc, newSla);
         }
     }
@@ -104,7 +104,7 @@ public class SlaQueueService {
                     pc.getCaseId(),
                     setupOn.toString(),
                     wb,
-                    MilestoneMapper.toJDocument(newSla).getPrettyPrintJson());
+                    MilestoneMapper.toPrettyJson(MilestoneMapper.toJson(newSla)));
             slaQm.enqueue(pc, newSla);
         }
     }

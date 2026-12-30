@@ -172,7 +172,7 @@ Meaning: The main thread of execution (root)
 Depth is the number of dots in the path name:
 
 ```java
-int depth = StringUtils.getCount(execPathName, '.');
+int depth = Strings.count(execPathName, '.');
 
 // Examples:
 "."                                          → depth = 1
@@ -216,8 +216,8 @@ Siblings share the same parent and depth:
 ```java
 public boolean isSibling(ExecPath other) {
     // Must have same depth
-    int thisDepth = StringUtils.getCount(this.name, '.');
-    int otherDepth = StringUtils.getCount(other.getName(), '.');
+    int thisDepth = Strings.count(this.name, '.');
+    int otherDepth = Strings.count(other.getName(), '.');
     if (thisDepth != otherDepth) {
         return false;
     }
@@ -594,7 +594,7 @@ public String selectPendExecPath(List<ExecPath> execPaths) {
         
         // Only consider paths that actually pended
         if (!workbasket.isEmpty()) {
-            int depth = StringUtils.getCount(path.getName(), '.');
+            int depth = Strings.count(path.getName(), '.');
             
             // Select deepest path
             if (depth > maxDepth) {
@@ -987,11 +987,11 @@ public class ExecutionPathDebugger {
         
         // Sort by depth and name
         paths.sort(Comparator
-            .comparingInt((ExecPath p) -> StringUtils.getCount(p.getName(), '.'))
+            .comparingInt((ExecPath p) -> Strings.count(p.getName(), '.'))
             .thenComparing(ExecPath::getName));
         
         for (ExecPath path : paths) {
-            int depth = StringUtils.getCount(path.getName(), '.');
+            int depth = Strings.count(path.getName(), '.');
             String indent = "  ".repeat(depth - 1);
             String status = path.getStatus() == ExecPathStatus.COMPLETED ? "✓" : "◷";
             String workbasket = path.getPendWorkBasket().isEmpty() 
@@ -1079,11 +1079,11 @@ public class ExecutionPathDebugger {
             .filter(p -> !p.getPendWorkBasket().isEmpty())
             .count());
         stats.put("max_depth", paths.stream()
-            .mapToInt(p -> StringUtils.getCount(p.getName(), '.'))
+            .mapToInt(p -> Strings.count(p.getName(), '.'))
             .max()
             .orElse(0));
         stats.put("parallel_routes", paths.stream()
-            .filter(p -> StringUtils.getCount(p.getName(), '.') > 1)
+            .filter(p -> Strings.count(p.getName(), '.') > 1)
             .map(ExecPath::getParentExecPathName)
             .distinct()
             .count());
@@ -1214,7 +1214,7 @@ if (!pendPath.isEmpty()) {
 workflowInfo.getExecPaths().stream()
     .filter(p -> !p.getPendWorkBasket().isEmpty())
     .forEach(p -> {
-        int depth = StringUtils.getCount(p.getName(), '.');
+        int depth = Strings.count(p.getName(), '.');
         System.out.printf("%s (depth %d) - %s%n", 
             p.getName(), 
             depth, 
@@ -1437,7 +1437,7 @@ public class DepthLimitingRoute implements InvokableRoute {
     @Override
     public RouteResponse executeRoute() {
         String currentPath = getContext().getExecPathName();
-        int currentDepth = StringUtils.getCount(currentPath, '.');
+        int currentDepth = Strings.count(currentPath, '.');
         
         if (currentDepth >= MAX_DEPTH) {
             log.warn("Maximum depth {} reached at path {}, executing sequentially", 
@@ -1793,7 +1793,7 @@ public class RegionalDataProcessor implements InvokableTask {
 
 ### Depth Calculation
 ```java
-int depth = StringUtils.getCount(execPathName, '.');
+int depth = Strings.count(execPathName, '.');
 ```
 
 ### Parent Path

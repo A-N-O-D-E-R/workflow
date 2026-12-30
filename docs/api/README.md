@@ -46,7 +46,7 @@ Manages workflow execution and lifecycle.
 
 ```java
 public RuntimeService getRunTimeService(
-    CommonService dao,
+    WorkflowStore dao,
     WorkflowComponantFactory factory,
     EventHandler handler,
     SlaConfig slaConfig
@@ -61,7 +61,7 @@ public RuntimeService getRunTimeService(
 
 **Example:**
 ```java
-CommonService dao = new FileDao("./workflow-data");
+WorkflowStore dao = new FileDao("./workflow-data");
 WorkflowComponantFactory factory = new MyComponentFactory();
 EventHandler handler = new MyEventHandler();
 
@@ -176,7 +176,7 @@ Manages work baskets and human tasks.
 #### Getting Work Management Service
 
 ```java
-public WorkManagementService getWorkManagementService(CommonService dao)
+public WorkManagementService getWorkManagementService(WorkflowStore dao)
 ```
 
 **Example:**
@@ -256,7 +256,7 @@ Tracks milestones and SLA compliance.
 #### Getting SLA Management Service
 
 ```java
-public SlaManagementService getSlaManagementService(CommonService dao)
+public SlaManagementService getSlaManagementService(WorkflowStore dao)
 ```
 
 **Example:**
@@ -495,7 +495,7 @@ public interface WorkflowContext {
     void removeProcessVariable(String key);
 
     // Services
-    CommonService getDao();
+    WorkflowStore getDao();
     RuntimeService getRuntimeService();
     WorkManagementService getWorkManagementService();
     SlaManagementService getSlaManagementService();
@@ -504,35 +504,23 @@ public interface WorkflowContext {
 
 ---
 
-### CommonService (DAO Interface)
+### WorkflowStore (DAO Interface)
 
-Interface for implementing custom persistence.
+Interface for implementing custom persistence (`com.anode.workflow.storage.WorkflowStore`). The engine
+stores four kinds of values: `WorkflowDefinition`, `WorkflowInfo`, the SLA as `List<Milestone>`, and
+audit-log entries as JSON strings. A store that keeps text can convert them with
+`WorkflowJson.write(value)` / `WorkflowJson.read(json, type)`.
 
 ```java
-public interface CommonService {
-    // Process operations
-    void saveProcess(ProcessEntity process) throws Exception;
-    ProcessEntity loadProcess(String caseId) throws Exception;
-    void deleteProcess(String caseId) throws Exception;
-    List<ProcessEntity> loadAllProcesses() throws Exception;
+public interface WorkflowStore {
+    // Returns the value stored under key, or null
+    <T> T get(Class<T> type, Serializable key);
 
-    // Step operations
-    void saveStep(StepEntity step) throws Exception;
-    StepEntity loadStep(String caseId, String stepId) throws Exception;
-    List<StepEntity> loadSteps(String caseId) throws Exception;
+    // Stores value under key, replacing any previous value
+    void saveOrUpdate(Serializable key, Object value);
 
-    // Variable operations
-    void saveVariables(String caseId, Map<String, Object> variables) throws Exception;
-    Map<String, Object> loadVariables(String caseId) throws Exception;
-
-    // Work item operations (if supporting work baskets)
-    void saveWorkItem(WorkItem item) throws Exception;
-    WorkItem loadWorkItem(String workItemId) throws Exception;
-    List<WorkItem> loadWorkItemsByBasket(String basketName) throws Exception;
-
-    // SLA operations (if supporting SLA tracking)
-    void saveMilestone(Milestone milestone) throws Exception;
-    List<Milestone> loadMilestones(String caseId) throws Exception;
+    // Increments the named counter and returns its new value (orders audit-log entries)
+    long incrCounter(String key);
 }
 ```
 

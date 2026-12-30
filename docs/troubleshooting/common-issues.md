@@ -1075,7 +1075,7 @@ Files.move(tempFile.toPath(), file.toPath(),
 public class BackupFileDao extends FileDao {
     
     @Override
-    public void save(Serializable id, Object object) {
+    public void saveOrUpdate(Serializable id, Object object) {
         String filename = id.toString() + ".json";
         File file = new File(storageDir, filename);
         
@@ -1087,7 +1087,7 @@ public class BackupFileDao extends FileDao {
         }
         
         // Save new version
-        super.save(id, object);
+        super.saveOrUpdate(id, object);
     }
 }
 ```
@@ -1246,7 +1246,7 @@ public void repairWorkflowInfo(String caseId) {
     }
     
     // Save repaired info
-    dao.update("workflow_process_info-" + caseId, info);
+    dao.saveOrUpdate("workflow_process_info-" + caseId, info);
     
     // Try resume again
     runtimeService.resumeCase(caseId);
@@ -1259,11 +1259,11 @@ public void repairWorkflowInfo(String caseId) {
 public void reopenCase(String caseId) {
     // Archive old workflow info
     WorkflowInfo oldInfo = dao.get(WorkflowInfo.class, "workflow_process_info-" + caseId);
-    dao.save("workflow_process_info-" + caseId + "_archived", oldInfo);
+    dao.saveOrUpdate("workflow_process_info-" + caseId + "_archived", oldInfo);
     
-    // Delete corrupted info
-    dao.delete("workflow_process_info-" + caseId);
-    dao.delete("journey-" + caseId);
+    // Delete corrupted info (directly in your storage: WorkflowStore has no delete)
+    deleteFromStorage("workflow_process_info-" + caseId);
+    deleteFromStorage("journey-" + caseId);
     
     // Start new workflow with same case ID
     String workflowJson = loadWorkflowDefinition();
@@ -1296,7 +1296,7 @@ public List<String> findOrphanedCases() {
     List<String> orphaned = new ArrayList<>();
     long threshold = System.currentTimeMillis() - (60 * 60 * 1000); // 1 hour
     
-    List<WorkflowInfo> allCases = dao.getAll(WorkflowInfo.class);
+    List<WorkflowInfo> allCases = listWorkflowInfos(); // store-specific query: WorkflowStore only reads by key
     
     for (WorkflowInfo info : allCases) {
         if (!info.getIsComplete() && 
@@ -1379,7 +1379,7 @@ public class TimedStep implements InvokableTask {
 
 // Check persistence timing
 long start = System.currentTimeMillis();
-dao.save("workflow_process_info-" + caseId, info);
+dao.saveOrUpdate("workflow_process_info-" + caseId, info);
 long duration = System.currentTimeMillis() - start;
 System.out.println("Persistence took: " + duration + "ms");
 ```
@@ -1399,7 +1399,7 @@ public void processOrders() {
 // ✅ Fast - batch query
 public void processOrders() {
     List<String> orderIds = getOrderIds();
-    List<Order> orders = dao.getAll(Order.class).stream()
+    List<Order> orders = orderRepository.findAll().stream()
         .filter(o -> orderIds.contains(o.getOrderId()))
         .collect(Collectors.toList());
     
@@ -1484,7 +1484,7 @@ jmap -dump:live,format=b,file=heap.bin <pid>
 ```java
 @Scheduled(fixedDelay = 3600000) // Every hour
 public void cleanupCompletedWorkflows() {
-    List<WorkflowInfo> completed = dao.getAll(WorkflowInfo.class).stream()
+    List<WorkflowInfo> completed = listWorkflowInfos().stream() // store-specific query
         .filter(WorkflowInfo::getIsComplete)
         .filter(info -> info.getTimestamp() < getRetentionThreshold())
         .collect(Collectors.toList());
@@ -1496,8 +1496,8 @@ public void cleanupCompletedWorkflows() {
         archiveWorkflow(info);
         
         // Delete from active storage
-        dao.delete("workflow_process_info-" + info.getCaseId());
-        dao.delete("journey-" + info.getCaseId());
+        deleteFromStorage("workflow_process_info-" + info.getCaseId()); // WorkflowStore has no delete
+        deleteFromStorage("journey-" + info.getCaseId());
     }
 }
 
@@ -1990,7 +1990,7 @@ public class MyStepTest {
 ```java
 public class WorkflowInspector {
     
-    public void inspect(String caseId, CommonService dao) {
+    public void inspect(String caseId, WorkflowStore dao) {
         System.out.println("=== Workflow Inspection: " + caseId + " ===\n");
         
         // Load workflow info

@@ -1,8 +1,7 @@
 package com.anode.workflow;
 
-import com.anode.tool.service.CommonService;
-import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.sla.Milestone.Setup;
+import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.workflows.WorkflowContext;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
 import com.anode.workflow.entities.workflows.WorkflowInfo;
@@ -13,12 +12,13 @@ import com.anode.workflow.service.SlaQueueManager;
 import com.anode.workflow.service.SlaQueueService;
 import com.anode.workflow.service.WorkflowInfoUtils;
 import com.anode.workflow.service.runtime.RuntimeService;
+import com.anode.workflow.storage.WorkflowStore;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class WorkflowManagerServices {
-    protected CommonService dao = null;
+    protected WorkflowStore dao = null;
     protected WorkManager workManager = null;
     protected SlaQueueManager slaQm = null;
     protected WorkflowInfo workflowInfo = null;
@@ -26,7 +26,7 @@ public class WorkflowManagerServices {
     protected List<Milestone> sla = null;
 
     protected WorkflowManagerServices(
-            CommonService dao, WorkManager workManager, SlaQueueManager slaQm) {
+            WorkflowStore dao, WorkManager workManager, SlaQueueManager slaQm) {
         this.dao = dao;
         this.workManager = workManager;
         this.slaQm = slaQm;

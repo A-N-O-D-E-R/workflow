@@ -4,7 +4,7 @@ import com.anode.workflow.service.WorkflowService;
 import com.anode.workflow.service.RuntimeService;
 import com.anode.workflow.service.WorkflowComponantFactory;
 import com.anode.workflow.service.EventHandler;
-import com.anode.workflow.storage.CommonService;
+import com.anode.workflow.storage.WorkflowStore;
 import com.anode.workflow.storage.file.FileDao;
 import com.anode.workflow.entities.ProcessEntity;
 
@@ -31,7 +31,7 @@ public class OrderProcessingApp {
         );
 
         // 2. Set up persistence
-        CommonService dao = new FileDao("./workflow-data");
+        WorkflowStore dao = new FileDao("./workflow-data");
 
         // 3. Create component factory and event handler
         WorkflowComponantFactory factory = new OrderComponentFactory();

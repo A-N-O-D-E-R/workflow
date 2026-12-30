@@ -1,111 +1,77 @@
 package com.anode.workflow.mapper;
 
-import com.anode.tool.document.Document;
-import com.anode.tool.document.JDocument;
 import com.anode.workflow.entities.steps.Branch;
 import com.anode.workflow.entities.steps.Join;
 import com.anode.workflow.entities.steps.Pause;
 import com.anode.workflow.entities.steps.Persist;
 import com.anode.workflow.entities.steps.Route;
-import com.anode.workflow.entities.steps.Step;
 import com.anode.workflow.entities.steps.Step.StepType;
+import com.anode.workflow.entities.steps.Step;
 import com.anode.workflow.entities.steps.Task;
 import com.anode.workflow.entities.tickets.Ticket;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
-import com.anode.workflow.entities.workflows.WorkflowVariable;
 import com.anode.workflow.entities.workflows.WorkflowVariable.WorkflowVariableType;
+import com.anode.workflow.entities.workflows.WorkflowVariable;
 import com.anode.workflow.exceptions.WorkflowRuntimeException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
 
+/** Builds a {@link WorkflowDefinition} from a journey JSON document and validates such documents. */
 public class WorkflowDefinitionMapper extends AbstractMapper {
 
-    public static WorkflowDefinition toEntity(Document d) {
+    /** Shape of a journey document: leaves are {@code {"type": ..., "regex": ...}} descriptors. */
+    private static final JsonNode JOURNEY_MODEL = loadModel("/workflow/models/workflow_journey.json");
+
+    public static WorkflowDefinition toEntity(JsonNode d) {
 
         WorkflowDefinition pd = new WorkflowDefinition();
+        JsonNode journey = d.path("journey");
 
-        pd.setName(d.getString("$.journey.name"));
+        pd.setName(text(journey, "name"));
 
         // process variables
-        if (d.pathExists("$.journey.process_variables[]")) {
-            int size = d.getArraySize("$.journey.process_variables[]");
-            List<WorkflowVariable> list = new ArrayList<>(size);
-            for (int i = 0; i < size; i++) {
-                String name = d.getString("$.journey.process_variables[%].name", i + "");
-                String value = d.getString("$.journey.process_variables[%].value", i + "");
-                String type = d.getString("$.journey.process_variables[%].type", i + "");
+        if (journey.has("process_variables")) {
+            List<WorkflowVariable> list = new ArrayList<>();
+            for (JsonNode pvNode : journey.path("process_variables")) {
+                String name = text(pvNode, "name");
+                String value = text(pvNode, "value");
+                String type = text(pvNode, "type");
                 WorkflowVariableType pvt = WorkflowVariableType.valueOf(type.toUpperCase());
-                Object vo = getValueAsObject(pvt, value);
-                WorkflowVariable pv =
-                        new WorkflowVariable(
-                                name, WorkflowVariableType.valueOf(type.toUpperCase()), vo);
-                list.add(pv);
+                list.add(new WorkflowVariable(name, pvt, getValueAsObject(pvt, value)));
             }
             pd.setWorkflowVariables(list);
         }
 
         // tickets
-        if (d.pathExists("$.journey.tickets[]")) {
-            int size = d.getArraySize("$.journey.tickets[]");
-            for (int i = 0; i < size; i++) {
-                String name = d.getString("$.journey.tickets[%].name", i + "");
-                String stepName = d.getString("$.journey.tickets[%].step", i + "");
-                Ticket t = new Ticket(name, stepName);
-                pd.setTicket(t);
-            }
+        for (JsonNode ticketNode : journey.path("tickets")) {
+            pd.setTicket(new Ticket(text(ticketNode, "name"), text(ticketNode, "step")));
         }
 
         // flows
-        {
-            int size = d.getArraySize("$.journey.flow[]");
-            for (int i = 0; i < size; i++) {
-                String si = i + "";
+        for (JsonNode stepNode : journey.path("flow")) {
+            String s = text(stepNode, "type");
+            StepType type = (s == null) ? StepType.TASK : StepType.valueOf(s.toUpperCase());
 
-                StepType type = null;
-                String s = d.getString("$.journey.flow[%].type", si);
-                if (s == null) {
-                    type = StepType.TASK;
-                } else {
-                    type = StepType.valueOf(s.toUpperCase());
-                }
+            Step unit =
+                    switch (type) {
+                        case TASK -> getTask(stepNode);
+                        case S_ROUTE, P_ROUTE, P_ROUTE_DYNAMIC -> getRoute(stepNode, type);
+                        case PAUSE -> new Pause(text(stepNode, "name"), text(stepNode, "next"));
+                        case PERSIST -> new Persist(text(stepNode, "name"), text(stepNode, "next"));
+                        case P_JOIN -> new Join(text(stepNode, "name"), text(stepNode, "next"));
+                    };
 
-                Step unit = null;
-                switch (type) {
-                    case TASK:
-                        unit = getTask(d, si);
-                        break;
-
-                    case S_ROUTE:
-                        unit = getRoute(d, si, StepType.S_ROUTE);
-                        break;
-
-                    case P_ROUTE:
-                        unit = getRoute(d, si, StepType.P_ROUTE);
-                        break;
-
-                    case P_ROUTE_DYNAMIC:
-                        unit = getRoute(d, si, StepType.P_ROUTE_DYNAMIC);
-                        break;
-
-                    case PAUSE:
-                        unit = getPause(d, si);
-                        break;
-
-                    case PERSIST:
-                        unit = getPersist(d, si);
-                        break;
-
-                    case P_JOIN:
-                        unit = getJoin(d, si);
-                        break;
-                }
-
-                pd.addStep(unit);
-            }
+            pd.addStep(unit);
         }
 
         return pd;
@@ -117,19 +83,19 @@ public class WorkflowDefinitionMapper extends AbstractMapper {
         switch (type) {
             case BOOLEAN:
                 {
-                    vo = new Boolean(value);
+                    vo = Boolean.valueOf(value);
                     break;
                 }
 
             case LONG:
                 {
-                    vo = new Long(value);
+                    vo = Long.valueOf(value);
                     break;
                 }
 
             case INTEGER:
                 {
-                    vo = new Integer(value);
+                    vo = Integer.valueOf(value);
                     break;
                 }
 
@@ -143,73 +109,46 @@ public class WorkflowDefinitionMapper extends AbstractMapper {
         return vo;
     }
 
-    private static Step getTask(Document d, String si) {
-        String name = d.getString("$.journey.flow[%].name", si);
-        String component = d.getString("$.journey.flow[%].component", si);
-        String next = d.getString("$.journey.flow[%].next", si);
-        String userData = d.getString("$.journey.flow[%].user_data", si);
-        return new Task(name, component, next, userData);
+    private static Step getTask(JsonNode step) {
+        return new Task(
+                text(step, "name"),
+                text(step, "component"),
+                text(step, "next"),
+                text(step, "user_data"));
     }
 
-    private static Step getPause(Document d, String si) {
-        String name = d.getString("$.journey.flow[%].name", si);
-        String next = d.getString("$.journey.flow[%].next", si);
-        return new Pause(name, next);
-    }
-
-    private static Step getPersist(Document d, String si) {
-        String name = d.getString("$.journey.flow[%].name", si);
-        String next = d.getString("$.journey.flow[%].next", si);
-        return new Persist(name, next);
-    }
-
-    private static Step getJoin(Document d, String si) {
-        String name = d.getString("$.journey.flow[%].name", si);
-        String next = d.getString("$.journey.flow[%].next", si);
-        return new Join(name, next);
-    }
-
-    private static Step getRoute(Document d, String si, StepType type) {
-        String name = d.getString("$.journey.flow[%].name", si);
-        String component = d.getString("$.journey.flow[%].component", si);
-        String userData = d.getString("$.journey.flow[%].user_data", si);
-        String next = d.getString("$.journey.flow[%].next", si);
-        boolean hasBranches = d.pathExists("$.journey.flow[%].branches[]", si);
+    private static Step getRoute(JsonNode step, StepType type) {
+        String name = text(step, "name");
+        String component = text(step, "component");
+        String userData = text(step, "user_data");
+        String next = text(step, "next");
+        boolean hasBranches = step.has("branches");
 
         if ((type == StepType.P_ROUTE) && (next != null)) {
             throw new WorkflowRuntimeException("A parallel route cannot have next specified");
         }
 
-        if ((type == StepType.P_ROUTE_DYNAMIC) && (hasBranches == true)) {
+        if ((type == StepType.P_ROUTE_DYNAMIC) && hasBranches) {
             throw new WorkflowRuntimeException(
                     "A dynamic parallel route cannot have branches specified");
         }
 
-        Route route = null;
         if (next != null) {
-            route = new Route(name, component, userData, next, type);
-        } else {
-            Map<String, Branch> branches = new HashMap<>();
-            int size = d.getArraySize("$.journey.flow[%].branches[]", si);
-            for (int i = 0; i < size; i++) {
-                String bname = d.getString("$.journey.flow[%].branches[%].name", si, i + "");
-                String next1 = d.getString("$.journey.flow[%].branches[%].next", si, i + "");
-                Branch branch = new Branch(bname, next1);
-                branches.put(bname, branch);
-            }
-            route = new Route(name, component, userData, branches, type);
+            return new Route(name, component, userData, next, type);
         }
-
-        return route;
+        Map<String, Branch> branches = new HashMap<>();
+        for (JsonNode branchNode : step.path("branches")) {
+            String bname = text(branchNode, "name");
+            branches.put(bname, new Branch(bname, text(branchNode, "next")));
+        }
+        return new Route(name, component, userData, branches, type);
     }
 
     public static void validateJourneyDefinition(String journeyDefn) {
-
-        Document jd = new JDocument(journeyDefn);
-        validateJourneyDefinition(jd);
+        validateJourneyDefinition(parse(journeyDefn));
     }
 
-    public static void validateJourneyDefinition(Document jd) {
+    public static void validateJourneyDefinition(JsonNode jd) {
 
         // we will check the following:
         // check against the model
@@ -218,24 +157,25 @@ public class WorkflowDefinitionMapper extends AbstractMapper {
         // check that branch names are unique
         // check that each branch points to a valid step
 
-        String journeyName = jd.getString("$.journey.name");
+        JsonNode journey = jd.path("journey");
+        String journeyName = text(journey, "name");
 
         // validate against model
-        if (jd.isTyped() == true) {
-            if (jd.getType().equals("workflow_journey") == false) {
-                jd.validate("workflow_journey");
-            } else {
-                // nothing to do as it must already be validated
-            }
-        } else {
-            jd.validate("workflow_journey");
+        List<String> errors = new ArrayList<>();
+        validateAgainstModel(JOURNEY_MODEL, jd, "$", errors);
+        if (!errors.isEmpty()) {
+            throw new WorkflowRuntimeException(
+                    "Journey definition does not match the model. Journey name -> "
+                            + journeyName
+                            + ", errors -> "
+                            + errors);
         }
 
         // build a set of steps and validate if any is repeated
         Set<String> steps = new HashSet<>();
-        for (int i = 0; i < jd.getArraySize("$.journey.flow[]"); i++) {
-            String stepName = jd.getString("$.journey.flow[%].name", i + "");
-            if (steps.contains(stepName) == true) {
+        for (JsonNode stepNode : journey.path("flow")) {
+            String stepName = text(stepNode, "name");
+            if (steps.contains(stepName)) {
                 throw new WorkflowRuntimeException(
                         "More than one occurrence(s) of a step name found. Journey name -> "
                                 + journeyName
@@ -244,20 +184,20 @@ public class WorkflowDefinitionMapper extends AbstractMapper {
             }
             steps.add(stepName);
         }
-        if (steps.contains("end") == true) {
+        if (steps.contains("end")) {
             throw new WorkflowRuntimeException(
                     "Step name cannot be end. Journey name ->" + journeyName);
         }
         steps.add("end"); // this is required for later
 
         // check that the next of each step points to a valid step
-        for (int i = 0; i < jd.getArraySize("$.journey.flow[]"); i++) {
-            String stepName = jd.getString("$.journey.flow[%].name", i + "");
-            String nextName = jd.getString("$.journey.flow[%].next", i + "");
+        for (JsonNode stepNode : journey.path("flow")) {
+            String stepName = text(stepNode, "name");
+            String nextName = text(stepNode, "next");
             if (nextName == null) {
                 continue;
             }
-            if (steps.contains(nextName) == false) {
+            if (!steps.contains(nextName)) {
                 throw new WorkflowRuntimeException(
                         "Next step name specified in a step is not defined. Journey name -> "
                                 + journeyName
@@ -269,17 +209,15 @@ public class WorkflowDefinitionMapper extends AbstractMapper {
         }
 
         // check that branch names are unique and point to valid steps
-        for (int i = 0; i < jd.getArraySize("$.journey.flow[]"); i++) {
-            if (jd.pathExists("$.journey.flow[%].branches[]", i + "") == false) {
+        for (JsonNode stepNode : journey.path("flow")) {
+            if (!stepNode.has("branches")) {
                 continue;
             }
-            String stepName = jd.getString("$.journey.flow[%].name", i + "");
-            Set<String> branchNames = new HashSet<>();
-            for (int j = 0; j < jd.getArraySize("$.journey.flow[%].branches[]", i + ""); j++) {
+            String stepName = text(stepNode, "name");
+            for (JsonNode branchNode : stepNode.path("branches")) {
                 // check for branch name uniqueness
-                String branchName =
-                        jd.getString("$.journey.flow[%].branches[%].name", i + "", j + "");
-                if (steps.contains(branchName) == true) {
+                String branchName = text(branchNode, "name");
+                if (steps.contains(branchName)) {
                     throw new WorkflowRuntimeException(
                             "More than one occurrence(s) of a name in a branch found. Journey name"
                                     + " -> "
@@ -289,12 +227,10 @@ public class WorkflowDefinitionMapper extends AbstractMapper {
                                     + ", branch name -> "
                                     + branchName);
                 }
-                branchNames.add(branchName);
 
                 // check next pointing
-                String nextName =
-                        jd.getString("$.journey.flow[%].branches[%].next", i + "", j + "");
-                if (steps.contains(nextName) == false) {
+                String nextName = text(branchNode, "next");
+                if (!steps.contains(nextName)) {
                     throw new WorkflowRuntimeException(
                             "Next step name specified in branch does not exist. Journey name -> "
                                     + journeyName
@@ -309,8 +245,68 @@ public class WorkflowDefinitionMapper extends AbstractMapper {
         }
     }
 
-    public static Document toJDocument(WorkflowDefinition workflowDefinition) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'toJDocument'");
+    /**
+     * Checks that every field of {@code doc} is declared in {@code model} with a matching shape,
+     * and that leaf values match their declared type and regex.
+     */
+    private static void validateAgainstModel(
+            JsonNode model, JsonNode doc, String path, List<String> errors) {
+        if (doc.isArray()) {
+            if (!model.isArray()) {
+                errors.add(path + " -> array not expected");
+                return;
+            }
+            for (int i = 0; i < doc.size(); i++) {
+                validateAgainstModel(model.get(0), doc.get(i), path + "[" + i + "]", errors);
+            }
+        } else if (doc.isObject()) {
+            if (!model.isObject()) {
+                errors.add(path + " -> object not expected");
+                return;
+            }
+            for (Map.Entry<String, JsonNode> field : doc.properties()) {
+                String fieldPath = path + "." + field.getKey();
+                JsonNode fieldModel = model.get(field.getKey());
+                if (fieldModel == null) {
+                    errors.add(fieldPath + " -> path not found in data model");
+                } else {
+                    validateAgainstModel(fieldModel, field.getValue(), fieldPath, errors);
+                }
+            }
+        } else if (!doc.isNull()) {
+            if (!model.isString()) {
+                errors.add(path + " -> value not expected");
+                return;
+            }
+            JsonNode descriptor = parse(model.asString());
+            String type = text(descriptor, "type");
+            boolean typeOk =
+                    switch (type == null ? "string" : type) {
+                        case "string" -> doc.isString();
+                        case "integer", "long" -> doc.isIntegralNumber();
+                        case "decimal" -> doc.isNumber();
+                        case "boolean" -> doc.isBoolean();
+                        default -> true;
+                    };
+            if (!typeOk) {
+                errors.add(path + " -> expected type " + type);
+                return;
+            }
+            String regex = text(descriptor, "regex");
+            if (regex != null && !Pattern.matches(regex, doc.asString())) {
+                errors.add(path + " -> value does not match " + regex);
+            }
+        }
+    }
+
+    private static JsonNode loadModel(String resource) {
+        try (InputStream is = WorkflowDefinitionMapper.class.getResourceAsStream(resource)) {
+            if (is == null) {
+                throw new IllegalStateException("Missing model resource " + resource);
+            }
+            return parse(new String(is.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

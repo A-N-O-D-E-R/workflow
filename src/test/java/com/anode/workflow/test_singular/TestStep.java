@@ -1,6 +1,6 @@
 package com.anode.workflow.test_singular;
 
-import com.anode.tool.StringUtils;
+
 import com.anode.workflow.StepResponseFactory;
 import com.anode.workflow.TestStepResponse;
 import com.anode.workflow.entities.steps.InvokableTask;
@@ -25,7 +25,7 @@ public class TestStep implements InvokableTask {
   public TaskResponse executeStep() {
     String stepName = pc.getStepName();
     //     if (StringUtils.compareWithMany(stepName, "step3", "step11", "step13", "step14")) {
-    if (StringUtils.compareWithMany(stepName, "step13")) {
+    if ("step13".equals(stepName)) {
       // only there to set a break point
       int i = 0;
     }

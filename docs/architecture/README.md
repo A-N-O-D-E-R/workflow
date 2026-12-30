@@ -30,7 +30,7 @@ This document provides a comprehensive overview of the Simple Workflow engine ar
 ┌───────▼────────────────▼────────────────▼──────────────┐
 │              Persistence Layer                         │
 │  ┌─────────────────────────────────────────────────┐   │
-│  │         CommonService (DAO Interface)           │   │
+│  │         WorkflowStore (DAO Interface)           │   │
 │  └────┬──────────────┬─────────────┬────────────┬──┘   │
 │       │              │             │            │      │
 │  ┌────▼─────┐  ┌─────▼────┐  ┌────▼─────┐  ┌────▼───┐  │
@@ -295,27 +295,18 @@ START
 
 ### DAO Interface Design
 
-The `CommonService` interface abstracts all persistence operations:
+The `WorkflowStore` interface abstracts all persistence operations (key/value, plus a counter):
 
 ```java
-public interface CommonService {
-    // CRUD operations for processes, steps, variables
-    void saveProcess(ProcessEntity process);
-    ProcessEntity loadProcess(String caseId);
+public interface WorkflowStore {
+    // Returns the value stored under key, or null
+    <T> T get(Class<T> type, Serializable key);
 
-    void saveStep(StepEntity step);
-    List<StepEntity> loadSteps(String caseId);
+    // Stores value under key, replacing any previous value
+    void saveOrUpdate(Serializable key, Object value);
 
-    void saveVariables(String caseId, Map<String, Object> vars);
-    Map<String, Object> loadVariables(String caseId);
-
-    // Work basket operations
-    void saveWorkItem(WorkItem item);
-    List<WorkItem> loadWorkItemsByBasket(String basket);
-
-    // SLA operations
-    void saveMilestone(Milestone milestone);
-    List<Milestone> loadMilestones(String caseId);
+    // Increments the named counter and returns its new value (orders audit-log entries)
+    long incrCounter(String key);
 }
 ```
 
@@ -471,7 +462,7 @@ Implement `WorkflowStep` interface
 Implement `WorkflowRoute` interface
 
 ### 3. Custom Persistence
-Implement `CommonService` interface
+Implement `WorkflowStore` interface
 
 ### 4. Custom Events
 Implement `EventHandler` interface

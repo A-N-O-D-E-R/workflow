@@ -1,13 +1,13 @@
 package com.anode.workflow.storage;
 
-import com.anode.tool.StringUtils;
+import com.anode.workflow.util.Strings;
 
 public class StorageProviderUtils {
  private StorageProviderUtils() {
     }
 
     public static String elementPrefixer(String prefix, String element) {
-        return StringUtils.isNullOrEmpty(prefix) ? element : prefix + element;
+        return Strings.isBlank(prefix) ? element : prefix + element;
     }
 
     public enum DatabaseOptions {

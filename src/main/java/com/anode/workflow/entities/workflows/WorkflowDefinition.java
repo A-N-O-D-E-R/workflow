@@ -1,13 +1,13 @@
 package com.anode.workflow.entities.workflows;
 
-import com.anode.workflow.entities.steps.Step;
-import com.anode.workflow.exceptions.WorkflowRuntimeException;
-import com.anode.workflow.entities.steps.Task;
-import com.anode.workflow.entities.steps.Route;
-import com.anode.workflow.entities.steps.Persist;
-import com.anode.workflow.entities.steps.Pause;
 import com.anode.workflow.entities.steps.Join;
+import com.anode.workflow.entities.steps.Pause;
+import com.anode.workflow.entities.steps.Persist;
+import com.anode.workflow.entities.steps.Route;
+import com.anode.workflow.entities.steps.Step;
+import com.anode.workflow.entities.steps.Task;
 import com.anode.workflow.entities.tickets.Ticket;
+import com.anode.workflow.exceptions.WorkflowRuntimeException;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -110,7 +110,7 @@ import lombok.Setter;
  *   <li>Versioned (create new definition with version suffix: "orderProcessing_v2")</li>
  *   <li>Shared across multiple workflow instances</li>
  *   <li>Modified without affecting running instances (they use cached definition)</li>
- *   <li>Cloned to create variations using {@link com.anode.tool.service.CommonService#makeClone}</li>
+ *   <li>Copied to create variations</li>
  * </ul>
  *
  * <h2>Thread Safety</h2>

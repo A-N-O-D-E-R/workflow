@@ -540,7 +540,7 @@ public class WorkflowConfig {
     }
     
     @Bean
-    public CommonService workflowDAO(EntityManager entityManager) {
+    public WorkflowStore workflowDAO(EntityManager entityManager) {
         PostgresCommonDAO dao = new PostgresCommonDAO();
         dao.setEntityManager(entityManager);
         return dao;
@@ -548,7 +548,7 @@ public class WorkflowConfig {
     
     @Bean
     public RuntimeService runtimeService(
-        CommonService dao,
+        WorkflowStore dao,
         WorkflowComponantFactory factory,
         EventHandler eventHandler
     ) {
@@ -744,8 +744,7 @@ properties.put("hibernate.order_inserts", "true");
 properties.put("hibernate.order_updates", "true");
 properties.put("hibernate.jdbc.batch_versioned_data", "true");
 
-// Use batch operations in DAO
-@Override
+// Batch helper on your DAO (not part of WorkflowStore, which only has get/saveOrUpdate/incrCounter)
 @Transactional
 public void saveCollection(Collection objects) {
     int batchSize = 20;
@@ -1186,7 +1185,7 @@ public class FileToPostgresMigration {
                 
                 if (info != null) {
                     // Save to PostgreSQL
-                    pgDao.save(filename, info);
+                    pgDao.saveOrUpdate(filename, info);
                     System.out.println("Migrated: " + filename);
                 }
             }

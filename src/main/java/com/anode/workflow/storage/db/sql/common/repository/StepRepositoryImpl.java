@@ -1,12 +1,7 @@
 package com.anode.workflow.storage.db.sql.common.repository;
 
-import com.anode.tool.service.CommonRepository;
-import com.anode.tool.service.IdFactory;
 import com.anode.workflow.entities.steps.Step;
-
 import jakarta.persistence.*;
-
-import java.io.Serializable;
 import java.util.*;
 
 public class StepRepositoryImpl implements CommonRepository<Step, Long> {

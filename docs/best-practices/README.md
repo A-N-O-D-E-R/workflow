@@ -488,7 +488,7 @@ public void testValidateOrderStep() {
 public void testOrderWorkflow() throws Exception {
     // Initialize
     WorkflowService.init(2, 10000, "-");
-    CommonService dao = new InMemoryDao();
+    WorkflowStore dao = new InMemoryDao();
     RuntimeService rts = WorkflowService.instance()
         .getRunTimeService(dao, factory, handler, null);
 

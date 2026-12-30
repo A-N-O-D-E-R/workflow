@@ -1,10 +1,10 @@
 package com.anode.workflow.entities.workflows;
 
-import com.anode.tool.StringUtils;
 import com.anode.workflow.entities.steps.Step;
 import com.anode.workflow.entities.steps.responses.StepResponseType;
 import com.anode.workflow.entities.workflows.paths.ExecPath;
 import com.anode.workflow.service.ErrorHandler;
+import com.anode.workflow.util.Strings;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -214,8 +214,8 @@ public class WorkflowInfo implements Serializable {
             if (pendExecPath.equals(".")) {
                 this.pendExecPath = pendExecPath;
             } else {
-                int oldDepth = StringUtils.getCount(this.pendExecPath, '.');
-                int newDepth = StringUtils.getCount(pendExecPath, '.');
+                int oldDepth = Strings.count(this.pendExecPath, '.');
+                int newDepth = Strings.count(pendExecPath, '.');
 
                 if (newDepth > oldDepth) {
                     this.pendExecPath = pendExecPath;

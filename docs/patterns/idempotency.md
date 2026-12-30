@@ -1498,7 +1498,7 @@ public class IdempotencyIntegrationTest {
     private RuntimeService runtimeService;
     
     @Autowired
-    private CommonService dao;
+    private WorkflowStore dao;
     
     @Autowired
     private PaymentService paymentService;
@@ -1531,7 +1531,7 @@ public class IdempotencyIntegrationTest {
         info.getExecPaths().get(0).setUnitResponseType(null);
         info.setPendExecPath(".");
         info.setIsComplete(false);
-        dao.update("workflow_process_info-" + caseId, info);
+        dao.saveOrUpdate("workflow_process_info-" + caseId, info);
         
         // Resume workflow
         runtimeService.resumeCase(caseId);

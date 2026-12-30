@@ -1,14 +1,12 @@
 package com.anode.workflow;
 
-import com.anode.tool.service.CommonService;
-import com.anode.tool.thread.BlockOnOfferQueue;
 import com.anode.workflow.exceptions.WorkflowRuntimeException;
 import com.anode.workflow.service.EventHandler;
 import com.anode.workflow.service.SlaQueueManager;
 import com.anode.workflow.service.WorkflowComponantFactory;
 import com.anode.workflow.service.runtime.RejectedItemHandler;
 import com.anode.workflow.service.runtime.RuntimeService;
-import java.util.concurrent.ArrayBlockingQueue;
+import com.anode.workflow.storage.WorkflowStore;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -43,7 +41,7 @@ public class WorkflowService {
      * @return
      */
     public RuntimeService getRunTimeService(
-            CommonService dao,
+            WorkflowStore dao,
             WorkflowComponantFactory factory,
             EventHandler listener,
             SlaQueueManager slaQm) {
@@ -59,7 +57,7 @@ public class WorkflowService {
      * @return
      */
     public WorkflowManagerServices getWorkManagementService(
-            CommonService dao, WorkManager workManager, SlaQueueManager slaQm) {
+            WorkflowStore dao, WorkManager workManager, SlaQueueManager slaQm) {
         return new WorkflowManagerServices(dao, workManager, slaQm);
     }
 
@@ -84,8 +82,7 @@ public class WorkflowService {
         service.idleTimeout = idleTimeout;
 
         if (maxThreads > 0) {
-            BlockOnOfferQueue<Runnable> q =
-                    new BlockOnOfferQueue(new ArrayBlockingQueue<>(service.maxThreads * 2));
+            BlockOnOfferQueue<Runnable> q = new BlockOnOfferQueue<>(service.maxThreads * 2);
             service.es =
                     new ThreadPoolExecutor(
                             service.maxThreads,

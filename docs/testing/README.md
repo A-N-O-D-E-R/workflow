@@ -191,7 +191,7 @@ public class OrderEventHandlerTest {
 public class OrderWorkflowIntegrationTest {
 
     private RuntimeService runtimeService;
-    private CommonService dao;
+    private WorkflowStore dao;
 
     @BeforeEach
     public void setup() {
@@ -474,43 +474,34 @@ public class PaymentStepTest {
 ### Stub DAO for Testing
 
 ```java
-public class InMemoryDao implements CommonService {
+public class InMemoryDao implements WorkflowStore {
 
-    private Map<String, ProcessEntity> processes = new ConcurrentHashMap<>();
-    private Map<String, List<StepEntity>> steps = new ConcurrentHashMap<>();
-    private Map<String, Map<String, Object>> variables = new ConcurrentHashMap<>();
+    private final Map<Serializable, Object> objects = new ConcurrentHashMap<>();
+    private final Map<String, Long> counters = new ConcurrentHashMap<>();
 
     @Override
-    public void saveProcess(ProcessEntity process) {
-        processes.put(process.getCaseId(), process);
+    public <T> T get(Class<T> type, Serializable key) {
+        return type.cast(objects.get(key));
     }
 
     @Override
-    public ProcessEntity loadProcess(String caseId) {
-        return processes.get(caseId);
+    public void saveOrUpdate(Serializable key, Object value) {
+        objects.put(key, value);
     }
 
     @Override
-    public void saveStep(StepEntity step) {
-        steps.computeIfAbsent(step.getCaseId(), k -> new ArrayList<>()).add(step);
+    public long incrCounter(String key) {
+        return counters.merge(key, 1L, Long::sum);
     }
-
-    @Override
-    public List<StepEntity> loadSteps(String caseId) {
-        return steps.getOrDefault(caseId, Collections.emptyList());
-    }
-
-    // Implement other methods...
 
     // Test helper methods
     public void clear() {
-        processes.clear();
-        steps.clear();
-        variables.clear();
+        objects.clear();
+        counters.clear();
     }
 
-    public int getProcessCount() {
-        return processes.size();
+    public long getProcessCount() {
+        return objects.values().stream().filter(WorkflowInfo.class::isInstance).count();
     }
 }
 ```
@@ -531,7 +522,7 @@ public class DatabaseWorkflowTest {
             .withPassword("test");
 
     private DataSource dataSource;
-    private CommonService dao;
+    private WorkflowStore dao;
 
     @BeforeEach
     public void setup() {

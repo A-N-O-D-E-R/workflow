@@ -93,7 +93,7 @@ public class WorkflowConfig {
         WorkflowService.init(10, 30000, "-");
 
         // Create a file-based DAO for persistence
-        CommonService dao = new FileDao("./workflow-data");
+        WorkflowStore dao = new FileDao("./workflow-data");
 
         // Create your component factory
         WorkflowComponantFactory factory = new OrderComponentFactory();
@@ -601,7 +601,7 @@ Read more: [Crash Recovery](./concepts/crash-recovery.md)
 ### 6. Use Database Persistence
 Switch from FileDao to a database:
 ```java
-CommonService dao = new PostgresDao(dataSource);
+WorkflowStore dao = new PostgresDao(dataSource);
 // Or implement your own CustomDao
 ```
 Read more: [Custom DAO Implementation](./persistence/custom-dao.md)

@@ -1,14 +1,11 @@
 package com.anode.workflow.test_parallel;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.document.Document;
-import com.anode.tool.document.JDocument;
-import com.anode.tool.service.CommonService;
 import com.anode.workflow.MemoryDao;
 import com.anode.workflow.RouteResponseFactory;
 import com.anode.workflow.StepResponseFactory;
 import com.anode.workflow.TestHandler;
 import com.anode.workflow.TestManager;
+import com.anode.workflow.TestResources;
 import com.anode.workflow.WorkflowService;
 import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.steps.responses.StepResponseType;
@@ -16,26 +13,29 @@ import com.anode.workflow.entities.workflows.WorkflowContext;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
 import com.anode.workflow.entities.workflows.WorkflowVariables;
 import com.anode.workflow.exceptions.WorkflowRuntimeException;
+import com.anode.workflow.mapper.AbstractMapper;
 import com.anode.workflow.mapper.MilestoneMapper;
 import com.anode.workflow.mapper.WorkflowDefinitionMapper;
 import com.anode.workflow.service.EventHandler;
 import com.anode.workflow.service.SlaQueueManager;
 import com.anode.workflow.service.WorkflowComponantFactory;
 import com.anode.workflow.service.runtime.RuntimeService;
+import com.anode.workflow.storage.WorkflowStore;
+import com.anode.workflow.test_durable.JsonDao;
 import com.anode.workflow.test_singular.TestWorkflowService;
 import java.io.ByteArrayOutputStream;
+import java.io.Serializable;
 import java.lang.invoke.MethodHandles;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import com.anode.workflow.test_durable.JsonDao;
-import java.io.Serializable;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import tools.jackson.databind.JsonNode;
 
 public class TestWorkflowServiceParallel {
 
@@ -51,7 +51,7 @@ public class TestWorkflowServiceParallel {
 
     public static WorkflowContext startCase(
             String caseId, String journeyJson, WorkflowVariables pvs, List<Milestone> journeySla) {
-        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(new JDocument(journeyJson));
+        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(journeyJson));
         return rts.startCase(caseId, journey, pvs, journeySla);
     }
 
@@ -68,7 +68,7 @@ public class TestWorkflowServiceParallel {
     }
 
     private static void init(
-            CommonService dao,
+            WorkflowStore dao,
             WorkflowComponantFactory factory,
             EventHandler handler,
             SlaQueueManager sqm) {
@@ -135,14 +135,14 @@ public class TestWorkflowServiceParallel {
 
     private static void runJourney(String journey, MemoryDao dao) {
         String json =
-                StringUtils.getResourceAsString(
+                TestResources.getResourceAsString(
                         TestWorkflowService.class, "/workflow_service/" + journey + ".json");
         String slaJson =
-                StringUtils.getResourceAsString(
+                TestResources.getResourceAsString(
                         TestWorkflowService.class, "/workflow_service/" + journey + "_sla.json");
         ;
 
-        Document d = Objects.nonNull(slaJson) ? new JDocument(slaJson) : null;
+        JsonNode d = Objects.nonNull(slaJson) ? AbstractMapper.parse(slaJson) : null;
 
         if (dao.get(Object.class, "workflow_process_info-1.json") == null) {
             startCase("1", json, null, MilestoneMapper.toEntities(d));
@@ -165,14 +165,14 @@ public class TestWorkflowServiceParallel {
     private static void runJourneyDurably(String journey) {
         Map<Serializable, String> rows = new ConcurrentHashMap<>();
         String json =
-                StringUtils.getResourceAsString(
+                TestResources.getResourceAsString(
                         TestWorkflowService.class, "/workflow_service/" + journey + ".json");
         String slaJson =
-                StringUtils.getResourceAsString(
+                TestResources.getResourceAsString(
                         TestWorkflowService.class, "/workflow_service/" + journey + "_sla.json");
         init(new JsonDao(rows), new TestComponentFactoryParallel(), new TestHandler(), null);
         startCase("1", json, null,
-                slaJson == null ? null : MilestoneMapper.toEntities(new JDocument(slaJson)));
+                slaJson == null ? null : MilestoneMapper.toEntities(AbstractMapper.parse(slaJson)));
         try {
             while (true) {
                 System.out.println();

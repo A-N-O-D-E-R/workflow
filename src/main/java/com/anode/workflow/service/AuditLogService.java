@@ -1,16 +1,18 @@
 package com.anode.workflow.service;
 
-import com.anode.tool.document.Document;
-import com.anode.tool.service.CommonService;
 import com.anode.workflow.entities.steps.Step;
 import com.anode.workflow.entities.workflows.WorkflowInfo;
+import com.anode.workflow.mapper.AbstractMapper;
 import com.anode.workflow.mapper.WorkflowInfoMapper;
 import com.anode.workflow.service.runtime.RuntimeService;
+import com.anode.workflow.storage.WorkflowStore;
 import java.util.List;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 public class AuditLogService {
     public static void writeAuditLog(
-            CommonService dao,
+            WorkflowStore dao,
             WorkflowInfo pi,
             Step lastStep,
             List<String> branches,
@@ -30,17 +32,15 @@ public class AuditLogService {
         if (lastStep != null) {
             pi.getSetter().setLastStepExecuted(lastStep);
         }
-        Document d = WorkflowInfoMapper.toJDocument(pi);
+        ObjectNode d = WorkflowInfoMapper.toJson(pi);
 
         // special handling if the last unit executed was a route
         if (branches != null) {
-            for (int i = 0; i < branches.size(); i++) {
-                String branch = branches.get(i);
-                d.setArrayValueString("$.process_info.branches[%]", branch, i + "");
-            }
+            ArrayNode array = ((ObjectNode) d.get("process_info")).putArray("branches");
+            branches.forEach(array::add);
         }
 
         // save document
-        dao.saveOrUpdate(key, d.getPrettyPrintJson());
+        dao.saveOrUpdate(key, AbstractMapper.toPrettyJson(d));
     }
 }

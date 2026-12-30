@@ -313,7 +313,7 @@ package com.example.workflow;
 
 import com.anode.workflow.service.WorkflowService;
 import com.anode.workflow.service.RuntimeService;
-import com.anode.workflow.storage.CommonService;
+import com.anode.workflow.storage.WorkflowStore;
 import com.anode.workflow.storage.file.FileDao;
 import com.anode.workflow.entities.ProcessEntity;
 
@@ -334,7 +334,7 @@ public class App {
         WorkflowService.init(5, 30000, "-");
 
         // Step 2: Set up file-based persistence
-        CommonService dao = new FileDao("./workflow-data");
+        WorkflowStore dao = new FileDao("./workflow-data");
 
         // Step 3: Create factory and event handler
         MyComponentFactory factory = new MyComponentFactory();

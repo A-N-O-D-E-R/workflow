@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (0.2.0)
+- Jackson 3 (`tools.jackson`, 3.3.1) replaces Jackson 2 for `WorkflowJson` and `ExecPathMapper`;
+  annotations remain `com.fasterxml.jackson.annotation`. `WorkflowJson` now writes SLA dates as
+  ISO-8601 strings (Jackson 3 default); documents with epoch-millis dates still read.
+- The `tool` library is no longer a dependency: runtime dependencies are Jackson 3, Jakarta
+  Persistence API and SLF4J.
+- **Breaking:** the DAO SPI is `com.anode.workflow.storage.WorkflowStore` (`get`, `saveOrUpdate`,
+  `incrCounter`) instead of `com.anode.tool.service.CommonService`.
+- **Breaking:** mappers read and write Jackson `JsonNode`s instead of `tool` `Document`s
+  (`toEntity(AbstractMapper.parse(json))`, `MilestoneMapper.toJson`, `WorkflowInfoMapper.toJson`);
+  `AbstractMapper.loadModel()` and the unimplemented `toJDocument`/`toEntity` stubs are gone.
+  `validateJourneyDefinition` still rejects fields outside the journey model and non-string values.
+
 ### Changed (0.1.0)
 - Runtime dependencies reduced to Jackson, Jakarta Persistence API, SLF4J and tool's document/service
   classes; Hibernate, PowerMock and tool's SSH/templating/embedded-Maven stack removed.

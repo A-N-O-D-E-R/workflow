@@ -2,9 +2,8 @@ package com.anode.workflow.test_concurrency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.document.JDocument;
 import com.anode.workflow.TestHandler;
+import com.anode.workflow.TestResources;
 import com.anode.workflow.WorkflowService;
 import com.anode.workflow.entities.steps.InvokableTask;
 import com.anode.workflow.entities.steps.responses.StepResponseType;
@@ -31,7 +30,6 @@ class ConcurrentPendTest {
 
     @BeforeAll
     static void init() {
-        AbstractMapper.loadModel();
         WorkflowService.init(10, 30000, "-");
     }
 
@@ -53,8 +51,8 @@ class ConcurrentPendTest {
     void eachCasePendsAndResumesOnItsOwn() throws Exception {
         Map<Serializable, String> rows = new ConcurrentHashMap<>();
         var factory = new PendOnceFactory();
-        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(new JDocument(
-                StringUtils.getResourceAsString(getClass(), "/workflow_service/journey_00_linear.json")));
+        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(
+                TestResources.getResourceAsString(getClass(), "/workflow_service/journey_00_linear.json")));
         List<String> ids = IntStream.range(0, 30).mapToObj(i -> "K" + i).toList();
 
         try (var pool = Executors.newFixedThreadPool(8)) {

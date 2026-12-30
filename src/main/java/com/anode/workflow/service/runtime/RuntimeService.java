@@ -1,10 +1,8 @@
 package com.anode.workflow.service.runtime;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.service.CommonService;
 import com.anode.workflow.entities.events.EventType;
-import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.sla.Milestone.Setup;
+import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.steps.responses.StepResponseType;
 import com.anode.workflow.entities.workflows.WorkflowContext;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
@@ -18,6 +16,8 @@ import com.anode.workflow.service.SlaQueueManager;
 import com.anode.workflow.service.SlaQueueService;
 import com.anode.workflow.service.WorkflowComponantFactory;
 import com.anode.workflow.service.WorkflowInfoUtils;
+import com.anode.workflow.storage.WorkflowStore;
+import com.anode.workflow.util.Strings;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 
@@ -41,7 +41,7 @@ import lombok.extern.slf4j.Slf4j;
  * <h2>Typical Usage</h2>
  * <pre>{@code
  * // Initialize the runtime service
- * CommonService dao = new FileDao("./workflow-data");
+ * WorkflowStore dao = new FileDao("./workflow-data");
  * WorkflowComponantFactory factory = new MyComponentFactory();
  * EventHandler handler = new MyEventHandler();
  *
@@ -122,7 +122,7 @@ public class RuntimeService {
     public static final String JOURNEY_SLA = "journey_sla";
 
     // variables are protected so that they can be accessed by classes in the same package
-    protected CommonService dao = null;
+    protected WorkflowStore dao = null;
     protected WorkflowComponantFactory factory = null;
     protected EventHandler eventHandler = null;
     protected WorkflowDefinition workflowDefinition = null;
@@ -142,7 +142,7 @@ public class RuntimeService {
      * @param slaQm the SLA queue manager for tracking milestones (may be null)
      */
     public RuntimeService(
-            CommonService dao,
+            WorkflowStore dao,
             WorkflowComponantFactory factory,
             EventHandler eventHandler,
             SlaQueueManager slaQm) {
@@ -581,12 +581,12 @@ public class RuntimeService {
             String pendWb,
             WorkflowVariables pvs) {
         if (pendBeforeResume == true) {
-            if (StringUtils.isNullOrEmpty(pendWb)) {
+            if (Strings.isBlank(pendWb)) {
                 throw new WorkflowRuntimeException(
                         caseId + " -> pending work basket cannot be null or empty");
             }
         }
-        if (StringUtils.isNullOrEmpty(ticket)) {
+        if (Strings.isBlank(ticket)) {
             throw new WorkflowRuntimeException(caseId + " -> ticket cannot be null or empty");
         }
 

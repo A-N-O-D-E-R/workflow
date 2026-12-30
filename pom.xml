@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.a-n-o-d-e-r</groupId>
     <artifactId>workflow</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.2.0-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <name>workflow</name>
@@ -36,9 +36,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
         <spotless.version>2.40.0</spotless.version>
-        <tool.version>0.0.9</tool.version>
         <jakarta.persistence.version>3.2.0</jakarta.persistence.version>
-        <jackson.version>2.20.0</jackson.version>
+        <jackson.version>3.3.1</jackson.version>
         <slf4j.version>2.0.17</slf4j.version>
         <lombok.version>1.18.40</lombok.version>
         <junit.version>5.13.4</junit.version>
@@ -50,7 +49,7 @@
     <dependencyManagement>
         <dependencies>
             <dependency>
-                <groupId>com.fasterxml.jackson</groupId>
+                <groupId>tools.jackson</groupId>
                 <artifactId>jackson-bom</artifactId>
                 <version>${jackson.version}</version>
                 <type>pom</type>
@@ -68,26 +67,12 @@
 
     <dependencies>
         <dependency>
-            <groupId>io.github.a-n-o-d-e-r</groupId>
-            <artifactId>tool</artifactId>
-            <version>${tool.version}</version>
-            <!-- workflow only uses tool's document/service/thread classes (Jackson + vavr);
-                 tool's SSH, templating and embedded-Maven stacks are not needed. -->
-            <exclusions>
-                <exclusion><groupId>com.jcraft</groupId><artifactId>jsch</artifactId></exclusion>
-                <exclusion><groupId>com.hubspot.jinjava</groupId><artifactId>jinjava</artifactId></exclusion>
-                <exclusion><groupId>org.apache.maven</groupId><artifactId>*</artifactId></exclusion>
-                <exclusion><groupId>org.apache.maven.resolver</groupId><artifactId>*</artifactId></exclusion>
-                <exclusion><groupId>net.bytebuddy</groupId><artifactId>*</artifactId></exclusion>
-            </exclusions>
-        </dependency>
-        <dependency>
             <groupId>jakarta.persistence</groupId>
             <artifactId>jakarta.persistence-api</artifactId>
             <version>${jakarta.persistence.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
+            <groupId>tools.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
         </dependency>
         <dependency>

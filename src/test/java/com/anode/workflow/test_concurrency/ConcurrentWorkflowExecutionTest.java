@@ -1,20 +1,19 @@
 package com.anode.workflow.test_concurrency;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.document.JDocument;
 import com.anode.workflow.MemoryDao;
 import com.anode.workflow.RouteResponseFactory;
 import com.anode.workflow.StepResponseFactory;
 import com.anode.workflow.TestHandler;
+import com.anode.workflow.TestResources;
 import com.anode.workflow.TestSlaQueueManager;
 import com.anode.workflow.WorkflowService;
 import com.anode.workflow.entities.workflows.WorkflowContext;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
+import com.anode.workflow.mapper.AbstractMapper;
 import com.anode.workflow.mapper.WorkflowDefinitionMapper;
 import com.anode.workflow.service.WorkflowComponantFactory;
 import com.anode.workflow.service.runtime.RuntimeService;
 import com.anode.workflow.test_singular.TestComponentFactory;
-import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -95,9 +94,9 @@ public class ConcurrentWorkflowExecutionTest {
         final int workflowCount = 10;
 
         // Load workflow definition
-        String json = StringUtils.getResourceAsString(
+        String json = TestResources.getResourceAsString(
                 getClass(), "/workflow_service/journey_00_linear.json");
-        WorkflowDefinition definition = WorkflowDefinitionMapper.toEntity(new JDocument(json));
+        WorkflowDefinition definition = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(json));
 
         // Execute workflows concurrently
         List<CompletableFuture<WorkflowContext>> futures = new ArrayList<>();
@@ -144,9 +143,9 @@ public class ConcurrentWorkflowExecutionTest {
     public void testConcurrent50WorkflowExecution() throws Exception {
         final int workflowCount = 50;
 
-        String json = StringUtils.getResourceAsString(
+        String json = TestResources.getResourceAsString(
                 getClass(), "/workflow_service/journey_00_linear.json");
-        WorkflowDefinition definition = WorkflowDefinitionMapper.toEntity(new JDocument(json));
+        WorkflowDefinition definition = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(json));
 
         CountDownLatch startLatch = new CountDownLatch(1);
         CountDownLatch completionLatch = new CountDownLatch(workflowCount);
@@ -206,9 +205,9 @@ public class ConcurrentWorkflowExecutionTest {
     public void testStress100ConcurrentWorkflows() throws Exception {
         final int workflowCount = 100;
 
-        String json = StringUtils.getResourceAsString(
+        String json = TestResources.getResourceAsString(
                 getClass(), "/workflow_service/journey_00_linear.json");
-        WorkflowDefinition definition = WorkflowDefinitionMapper.toEntity(new JDocument(json));
+        WorkflowDefinition definition = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(json));
 
         CountDownLatch startLatch = new CountDownLatch(1);
         CountDownLatch completionLatch = new CountDownLatch(workflowCount);
@@ -277,10 +276,10 @@ public class ConcurrentWorkflowExecutionTest {
     public void testSharedWorkflowDefinitionThreadSafety() throws Exception {
         final int workflowCount = 30;
 
-        String json = StringUtils.getResourceAsString(
+        String json = TestResources.getResourceAsString(
                 getClass(), "/workflow_service/journey_00_linear.json");
         // Single shared definition
-        WorkflowDefinition sharedDefinition = WorkflowDefinitionMapper.toEntity(new JDocument(json));
+        WorkflowDefinition sharedDefinition = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(json));
 
         List<CompletableFuture<Void>> futures = new ArrayList<>();
 
@@ -324,9 +323,9 @@ public class ConcurrentWorkflowExecutionTest {
     public void testMixedSuccessAndErrorConcurrency() throws Exception {
         final int workflowCount = 20;
 
-        String json = StringUtils.getResourceAsString(
+        String json = TestResources.getResourceAsString(
                 getClass(), "/workflow_service/journey_00_linear.json");
-        WorkflowDefinition definition = WorkflowDefinitionMapper.toEntity(new JDocument(json));
+        WorkflowDefinition definition = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(json));
 
         AtomicInteger processedCount = new AtomicInteger(0);
 

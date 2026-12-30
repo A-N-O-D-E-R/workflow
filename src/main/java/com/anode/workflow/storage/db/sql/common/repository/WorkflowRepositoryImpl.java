@@ -1,13 +1,10 @@
 package com.anode.workflow.storage.db.sql.common.repository;
 
-import com.anode.tool.service.CommonRepository;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
-
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
-
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;

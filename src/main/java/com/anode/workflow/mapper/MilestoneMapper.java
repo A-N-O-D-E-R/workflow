@@ -1,20 +1,22 @@
 package com.anode.workflow.mapper;
 
-import com.anode.tool.document.Document;
-import com.anode.tool.document.JDocument;
 import com.anode.workflow.entities.sla.FutureMilestones;
-import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.sla.Milestone.ClockStartOption;
 import com.anode.workflow.entities.sla.Milestone.Setup;
 import com.anode.workflow.entities.sla.Milestone.SetupOption;
+import com.anode.workflow.entities.sla.Milestone;
 import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.TimeZone;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Slf4j
 public class MilestoneMapper extends AbstractMapper {
@@ -24,135 +26,84 @@ public class MilestoneMapper extends AbstractMapper {
         sdf.setTimeZone(TimeZone.getTimeZone("UTC")); // Set the time zone to UTC
     }
 
-    public static Document toJDocument(List<Milestone> sla) {
+    public static ObjectNode toJson(List<Milestone> sla) {
         if (sla == null) {
             return null;
         }
-        Document d = new JDocument();
-        int i = 0;
+        ObjectNode root = JSON.createObjectNode();
+        ArrayNode milestones = root.putArray("milestones");
         for (Milestone milestone : sla) {
-            // Check for nullity before calling setString
-            if (milestone.getName() != null) {
-                d.setString("$.milestones[%].name", milestone.getName(), i + "");
-            }
+            ObjectNode m = milestones.addObject();
+            putIfNotNull(m, "name", milestone.getName());
             if (milestone.getSetupOn() != null) {
-                d.setString("$.milestones[%].setup_on", milestone.getSetupOn().name(), i + "");
+                m.put("setup_on", milestone.getSetupOn().name());
             }
             if (milestone.getType() != null) {
-                d.setString("$.milestones[%].type", milestone.getType().name(), i + "");
+                m.put("type", milestone.getType().name());
             }
-            if (milestone.getWorkBasketName() != null) {
-                d.setString(
-                        "$.milestones[%].work_basket_name", milestone.getWorkBasketName(), i + "");
-            }
-            if (milestone.getAppliedAtAge() != null) {
-                d.setString("$.milestones[%].applied_at_age", milestone.getAppliedAtAge(), i + "");
-            }
+            putIfNotNull(m, "work_basket_name", milestone.getWorkBasketName());
+            putIfNotNull(m, "applied_at_age", milestone.getAppliedAtAge());
             if (milestone.getAppliedAtTimestamp() != null) {
-                d.setString(
-                        "$.milestones[%].applied_at_ts",
-                        sdf.format(milestone.getAppliedAtTimestamp()), i + "");
+                m.put("applied_at_ts", format(milestone.getAppliedAtTimestamp()));
             }
             if (milestone.getClockStarts() != null) {
-                d.setString(
-                        "$.milestones[%].clock_starts", milestone.getClockStarts().name(), i + "");
+                m.put("clock_starts", milestone.getClockStarts().name());
             }
-            if (milestone.getAction() != null) {
-                d.setString("$.milestones[%].action", milestone.getAction(), i + "");
-            }
-            if (milestone.getUserData() != null) {
-                d.setString("$.milestones[%].userdata", milestone.getUserData(), i + "");
-            }
+            putIfNotNull(m, "action", milestone.getAction());
+            putIfNotNull(m, "userdata", milestone.getUserData());
 
-            // Handle furtherMilestones
-            int j = 0;
-            if (milestone.getFurtherMilestones() != null) {
-                for (FutureMilestones futureMilestones : milestone.getFurtherMilestones()) {
+            List<FutureMilestones> further = milestone.getFurtherMilestones();
+            if (further != null && !further.isEmpty()) {
+                ArrayNode fms = m.putArray("further_milestones");
+                for (FutureMilestones futureMilestones : further) {
+                    ObjectNode f = fms.addObject();
                     if (futureMilestones.getAppliedAtTimestamp() != null) {
-                        d.setString(
-                                "$.milestones[%].further_milestones[%].applied_at_ts",
-                                sdf.format(futureMilestones.getAppliedAtTimestamp()),
-                                i + "",
-                                j + "");
+                        f.put("applied_at_ts", format(futureMilestones.getAppliedAtTimestamp()));
                     }
-                    if (futureMilestones.getAppliedAtAge() != null) {
-                        d.setString(
-                                "$.milestones[%].further_milestones[%].applied_at_age",
-                                futureMilestones.getAppliedAtAge(), i + "", j + "");
-                    }
+                    putIfNotNull(f, "applied_at_age", futureMilestones.getAppliedAtAge());
                     if (futureMilestones.getRepeat() != null) {
-                        d.setInteger(
-                                "$.milestones[%].further_milestones[%].repeat",
-                                futureMilestones.getRepeat(), i + "", j + "");
+                        f.put("repeat", futureMilestones.getRepeat().intValue());
                     }
                     if (futureMilestones.getOffset() != null) {
-                        d.setString(
-                                "$.milestones[%].further_milestones[%].offset",
-                                formatDuration(futureMilestones.getOffset()), i + "", j + "");
+                        f.put("offset", formatDuration(futureMilestones.getOffset()));
                     }
-                    j++;
                 }
             }
-            i++;
         }
-        return d;
+        return root;
     }
 
-    public static List<Milestone> toEntities(Document document) {
+    public static List<Milestone> toEntities(JsonNode document) {
         if (document == null) {
             return null;
         }
-        int size = document.getArraySize("$.milestones[]");
-        List<Milestone> list = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) {
+        List<Milestone> list = new ArrayList<>();
+        for (JsonNode node : document.path("milestones")) {
             Milestone object = new Milestone();
-            object.setName(document.getString("$.milestones[%].name", i + ""));
-            object.setSetupOn(
-                    Setup.valueOf(document.getString("$.milestones[%].setup_on", i + "")));
-            object.setType(SetupOption.valueOf(document.getString("$.milestones[%].type", i + "")));
-            object.setWorkBasketName(
-                    document.getString("$.milestones[%].work_basket_name", i + ""));
-            object.setAppliedAtAge(document.getString("$.milestones[%].applied_at_age", i + ""));
-            String tsString = document.getString("$.milestones[%].applied_at_ts", i + "");
-            if (!(tsString == null || tsString.isBlank() || tsString.isEmpty())) {
-                try {
-                    object.setAppliedAtTimestamp(sdf.parse(tsString));
-                } catch (ParseException e) {
-                    log.error("Unable to parse : " + tsString, e);
-                }
+            object.setName(text(node, "name"));
+            object.setSetupOn(Setup.valueOf(text(node, "setup_on")));
+            object.setType(SetupOption.valueOf(text(node, "type")));
+            object.setWorkBasketName(text(node, "work_basket_name"));
+            object.setAppliedAtAge(text(node, "applied_at_age"));
+            String tsString = text(node, "applied_at_ts");
+            if (tsString != null && !tsString.isBlank()) {
+                object.setAppliedAtTimestamp(parseTimestamp(tsString));
             }
-            object.setClockStarts(
-                    ClockStartOption.valueOf(
-                            document.getString("$.milestones[%].clock_starts", i + "")));
-            object.setAction(document.getString("$.milestones[%].action", i + ""));
-            object.setUserData(document.getString("$.milestones[%].userdata", i + ""));
+            object.setClockStarts(ClockStartOption.valueOf(text(node, "clock_starts")));
+            object.setAction(text(node, "action"));
+            object.setUserData(text(node, "userdata"));
 
-            int further_milestones_size =
-                    document.getArraySize("$.milestones[%].further_milestones[]", i + "");
-            List<FutureMilestones> sublist = new ArrayList<>(further_milestones_size);
-            for (int j = 0; j < further_milestones_size; j++) {
+            List<FutureMilestones> sublist = new ArrayList<>();
+            for (JsonNode f : node.path("further_milestones")) {
                 FutureMilestones futureMilestones = new FutureMilestones();
-                String appliedAtTs =
-                        document.getString(
-                                "$.milestones[%].further_milestones[%].applied_at_ts",
-                                i + "", j + "");
-                if (!(appliedAtTs == null || appliedAtTs.isBlank() || appliedAtTs.isEmpty())) {
-                    try {
-                        futureMilestones.setAppliedAtTimestamp(sdf.parse(appliedAtTs));
-                    } catch (ParseException e) {
-                        log.error("Unable to parse : " + tsString, e);
-                    }
+                String appliedAtTs = text(f, "applied_at_ts");
+                if (appliedAtTs != null && !appliedAtTs.isBlank()) {
+                    futureMilestones.setAppliedAtTimestamp(parseTimestamp(appliedAtTs));
                 }
-                futureMilestones.setAppliedAtAge(
-                        document.getString(
-                                "$.milestones[%].further_milestones[%].applied_at_age",
-                                i + "", j + ""));
-                futureMilestones.setRepeat(
-                        document.getInteger(
-                                "$.milestones[%].further_milestones[%].repeat", i + "", j + ""));
-                String offsetString =
-                        document.getString(
-                                "$.milestones[%].further_milestones[%].offset", i + "", j + "");
+                futureMilestones.setAppliedAtAge(text(f, "applied_at_age"));
+                String repeat = text(f, "repeat");
+                futureMilestones.setRepeat(repeat == null ? null : Integer.valueOf(repeat));
+                String offsetString = text(f, "offset");
                 if (offsetString != null) {
                     futureMilestones.setOffset(parseDuration(offsetString));
                 }
@@ -164,6 +115,29 @@ public class MilestoneMapper extends AbstractMapper {
             list.add(object);
         }
         return list;
+    }
+
+    private static void putIfNotNull(ObjectNode node, String field, String value) {
+        if (value != null) {
+            node.put(field, value);
+        }
+    }
+
+    private static String format(Date date) {
+        synchronized (sdf) {
+            return sdf.format(date);
+        }
+    }
+
+    private static Date parseTimestamp(String ts) {
+        try {
+            synchronized (sdf) {
+                return sdf.parse(ts);
+            }
+        } catch (ParseException e) {
+            log.error("Unable to parse : " + ts, e);
+            return null;
+        }
     }
 
     public static String formatDuration(Duration duration) {

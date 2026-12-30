@@ -1,23 +1,23 @@
 package com.anode.workflow.test_parallel;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.document.JDocument;
-import com.anode.tool.service.CommonService;
 import com.anode.workflow.MemoryDao;
 import com.anode.workflow.RouteResponseFactory;
 import com.anode.workflow.StepResponseFactory;
 import com.anode.workflow.TestHandler;
 import com.anode.workflow.TestManager;
+import com.anode.workflow.TestResources;
 import com.anode.workflow.WorkflowService;
 import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.workflows.WorkflowContext;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
 import com.anode.workflow.entities.workflows.WorkflowVariables;
+import com.anode.workflow.mapper.AbstractMapper;
 import com.anode.workflow.mapper.WorkflowDefinitionMapper;
 import com.anode.workflow.service.EventHandler;
 import com.anode.workflow.service.SlaQueueManager;
 import com.anode.workflow.service.WorkflowComponantFactory;
 import com.anode.workflow.service.runtime.RuntimeService;
+import com.anode.workflow.storage.WorkflowStore;
 import com.anode.workflow.test_singular.TestWorkflowService;
 import java.io.ByteArrayOutputStream;
 import java.lang.invoke.MethodHandles;
@@ -40,7 +40,7 @@ public class TestWorkflowServiceParallelInParallel {
 
     public static WorkflowContext startCase(
             String caseId, String journeyJson, WorkflowVariables pvs, List<Milestone> journeySla) {
-        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(new JDocument(journeyJson));
+        WorkflowDefinition journey = WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(journeyJson));
         return rts.startCase(caseId, journey, pvs, journeySla);
     }
 
@@ -61,7 +61,7 @@ public class TestWorkflowServiceParallelInParallel {
     }
 
     private static void init(
-            CommonService dao,
+            WorkflowStore dao,
             WorkflowComponantFactory factory,
             EventHandler handler,
             SlaQueueManager sqm) {
@@ -70,7 +70,7 @@ public class TestWorkflowServiceParallelInParallel {
 
     private static void runJourney(String journey, MemoryDao dao) {
         String json =
-                StringUtils.getResourceAsString(
+                TestResources.getResourceAsString(
                         TestWorkflowService.class, "/workflow_service/" + journey + ".json");
 
         WorkflowDefinitionMapper.validateJourneyDefinition(json);

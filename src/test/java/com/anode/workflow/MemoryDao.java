@@ -1,17 +1,15 @@
 package com.anode.workflow;
 
-import com.anode.tool.service.CommonService;
-import com.anode.tool.service.IdFactory;
+import com.anode.workflow.storage.WorkflowStore;
 import java.io.Serializable;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-public class MemoryDao implements CommonService {
+public class MemoryDao implements WorkflowStore {
 
     private Map<Serializable, Long> counters = new ConcurrentHashMap<>();
     private Map<Serializable, Boolean> lockedObjects = new ConcurrentHashMap<>();
@@ -32,31 +30,26 @@ public class MemoryDao implements CommonService {
         documents.put(id, object);
     }
 
-    @Override
     public void save(Serializable id, Object object) {
         documents.putIfAbsent(id, object);
     }
 
-    @Override
     public void update(Serializable id, Object object) {
         if (Objects.nonNull(documents.get(id))) {
             documents.put(id, object);
         }
     }
 
-    @Override
     public void saveCollection(Collection objects) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'saveCollection'");
     }
 
-    @Override
     public void saveOrUpdateCollection(Collection objects) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'saveOrUpdateCollection'");
     }
 
-    @Override
     public void delete(Serializable id) {
         documents.remove(id);
     }
@@ -66,14 +59,12 @@ public class MemoryDao implements CommonService {
         return objectClass.cast(documents.get(id));
     }
 
-    @Override
     public List getAll(Class type) {
         return documents.values().stream()
                 .filter(obj -> type.isAssignableFrom(obj.getClass()))
                 .collect(Collectors.toList());
     }
 
-    @Override
     public <T> T getUniqueItem(Class<T> type, String uniqueKeyName, String uniqueKeyValue) {
         return documents.values().stream()
                 .filter(obj -> type.isAssignableFrom(obj.getClass())) // Check the type
@@ -104,7 +95,6 @@ public class MemoryDao implements CommonService {
                 .orElse(null); // Return null if no match is found
     }
 
-    @Override
     public <T> T getLocked(Class<T> objectClass, Serializable id) {
         // Check if the object exists in the storage
         if (!documents.containsKey(id)) {
@@ -134,17 +124,5 @@ public class MemoryDao implements CommonService {
     public void releaseLock(Serializable id) {
         // Release the lock on the object
         lockedObjects.put(id, false);
-    }
-
-    @Override
-    public Map<Serializable, Serializable> makeClone(Object object, IdFactory idFactory) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'makeClone'");
-    }
-
-    @Override
-    public Serializable getMinimalId(Comparator<Serializable> comparator) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'getMinimalId'");
     }
 }

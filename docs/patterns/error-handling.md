@@ -1104,7 +1104,7 @@ public class RetryScheduler {
     private RuntimeService runtimeService;
     
     @Autowired
-    private CommonService dao;
+    private WorkflowStore dao;
     
     @Scheduled(fixedDelay = 10000) // Check every 10 seconds
     public void processScheduledRetries() {
@@ -1118,8 +1118,7 @@ public class RetryScheduler {
             );
             
             if (info != null) {
-                Document doc = loadWorkflowInfoDocument(caseId);
-                Long nextRetryTime = doc.getLong("$.process_info.process_variables[?(@.name=='next_retry_time')].value_long");
+                Long nextRetryTime = info.getWorkflowVariables().getLong("next_retry_time");
                 
                 if (nextRetryTime != null && now >= nextRetryTime) {
                     log.info("Resuming scheduled retry for case {}", caseId);
@@ -1528,7 +1527,7 @@ public class StructuredErrorLogger {
     private static String toJson(Map<String, Object> map) {
         try {
             return new ObjectMapper().writeValueAsString(map);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) { // Jackson 3: tools.jackson.core.JacksonException
             return map.toString();
         }
     }
@@ -1616,12 +1615,12 @@ public class ErrorMetrics {
 public class ErrorDashboardController {
     
     @Autowired
-    private CommonService dao;
+    private WorkflowStore dao;
     
     @GetMapping("/active")
     public List<ErrorSummary> getActiveErrors() {
         // Get all cases in error state
-        List<WorkflowInfo> allCases = dao.getAll(WorkflowInfo.class);
+        List<WorkflowInfo> allCases = listWorkflowInfos(); // store-specific query: WorkflowStore only reads by key
         
         return allCases.stream()
             .filter(info -> !info.getIsComplete())
@@ -1632,7 +1631,7 @@ public class ErrorDashboardController {
     
     @GetMapping("/stats")
     public ErrorStats getErrorStats() {
-        List<WorkflowInfo> allCases = dao.getAll(WorkflowInfo.class);
+        List<WorkflowInfo> allCases = listWorkflowInfos(); // store-specific query: WorkflowStore only reads by key
         
         Map<String, Long> errorsByWorkbasket = allCases.stream()
             .filter(this::hasError)
@@ -1797,7 +1796,7 @@ public class ErrorHandlingIntegrationTest {
     private RuntimeService runtimeService;
     
     @Autowired
-    private CommonService dao;
+    private WorkflowStore dao;
     
     @Test
     public void testErrorPendAndResume() {

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Simple Workflow supports pluggable persistence through the `CommonService` interface. This allows you to implement custom storage backends (RDBMS, NoSQL, file systems, cloud storage, etc.) to fit your application's needs.
+Simple Workflow supports pluggable persistence through the `WorkflowStore` interface. This allows you to implement custom storage backends (RDBMS, NoSQL, file systems, cloud storage, etc.) to fit your application's needs.
 
 ## Table of Contents
 - [Interface Overview](#interface-overview)
@@ -17,36 +17,27 @@ Simple Workflow supports pluggable persistence through the `CommonService` inter
 
 ## Interface Overview
 
-### CommonService Interface
+### WorkflowStore Interface
 
 ```java
-public interface CommonService {
-    // Basic CRUD operations
-    void save(Serializable id, Object object);
-    void update(Serializable id, Object object);
-    void saveOrUpdate(Serializable id, Object object);
-    void delete(Serializable id);
-    <T> T get(Class<T> objectClass, Serializable id);
+package com.anode.workflow.storage;
+
+public interface WorkflowStore {
+    // Returns the value stored under key, or null if there is none.
+    // Object.class asks for whatever was stored.
+    <T> T get(Class<T> type, Serializable key);
     
-    // Batch operations
-    void saveCollection(Collection objects);
-    void saveOrUpdateCollection(Collection objects);
+    // Stores value under key, replacing any previous value
+    void saveOrUpdate(Serializable key, Object value);
     
-    // Query operations
-    <T> List<T> getAll(Class<T> type);
-    <T> T getUniqueItem(Class<T> type, String uniqueKeyName, String uniqueKeyValue);
-    
-    // Locking
-    <T> T getLocked(Class<T> objectClass, Serializable id);
-    
-    // Counter management
-    long incrCounter(String counterName);
-    
-    // Advanced operations
-    Map<Serializable, Serializable> makeClone(Object object, IdFactory idFactory);
-    Serializable getMinimalId(Comparator<Serializable> comparator);
+    // Increments the counter named key and returns its new value
+    // (orders the audit-log entries of a case)
+    long incrCounter(String key);
 }
 ```
+
+That is the whole contract: no delete, query, batch or locking methods. Concurrent operations on
+the same case id must be serialized by the caller.
 
 ### Data Types Stored
 
@@ -57,7 +48,7 @@ Workflow persists these types of objects:
 | Workflow Definition | `WorkflowDefinition` | `journey-{caseId}` | `journey-order-123` |
 | Workflow Info | `WorkflowInfo` | `workflow_process_info-{caseId}` | `workflow_process_info-order-123` |
 | SLA Configuration | `List<Milestone>` | `journey_sla-{caseId}` | `journey_sla-order-123` |
-| Audit Log | `Document` | `audit_log-{caseId}_{seq}_{step}` | `audit_log-order-123_00001_step_2` |
+| Audit Log | `String` (JSON) | `audit_log-{caseId}_{seq}_{step}` | `audit_log-order-123_00001_step_2` |
 
 **Note**: The separator character (`-` in examples above) is configurable via `WorkflowService.init()`.
 
@@ -65,15 +56,16 @@ Workflow persists these types of objects:
 
 ### Pattern 1: Document-Based Storage
 
-Store objects as JSON documents:
+Store objects as JSON documents. `WorkflowJson` converts the four kinds of values the engine
+stores to and from JSON text:
 
 ```java
-public class DocumentBasedDAO implements CommonService {
+public class DocumentBasedDAO implements WorkflowStore {
     
     @Override
-    public void save(Serializable id, Object object) {
+    public void saveOrUpdate(Serializable id, Object object) {
         // Convert object to JSON
-        String json = toJson(object);
+        String json = WorkflowJson.write(object);
         
         // Store in your backend
         storage.put(id.toString(), json);
@@ -85,16 +77,12 @@ public class DocumentBasedDAO implements CommonService {
         String json = storage.get(id.toString());
         if (json == null) return null;
         // Deserialize to object
-        return fromJson(json, objectClass);
+        return WorkflowJson.read(json, objectClass);
     }
     
-    private String toJson(Object object) {
-        // Use your JSON library
-        return objectMapper.writeValueAsString(object);
-    }
-    
-    private <T> T fromJson(String json, Class<T> clazz) {
-        return objectMapper.readValue(json, clazz);
+    @Override
+    public long incrCounter(String key) {
+        return counters.merge(key, 1L, Long::sum);
     }
 }
 ```
@@ -104,16 +92,16 @@ public class DocumentBasedDAO implements CommonService {
 Map workflow entities to database tables:
 
 ```java
-public class JpaDAO implements CommonService {
+public class JpaDAO implements WorkflowStore {
     
     @PersistenceContext
     private EntityManager entityManager;
     
     @Override
     @Transactional
-    public void save(Serializable id, Object object) {
+    public void saveOrUpdate(Serializable id, Object object) {
         // Workflow objects are already JPA entities
-        entityManager.persist(object);
+        entityManager.merge(object);
     }
     
     @Override
@@ -121,6 +109,8 @@ public class JpaDAO implements CommonService {
     public <T> T get(Class<T> objectClass, Serializable id) {
         return entityManager.find(objectClass, id);
     }
+    
+    // incrCounter: see the PostgreSQL example below
 }
 ```
 
@@ -129,24 +119,26 @@ public class JpaDAO implements CommonService {
 Combine document and relational storage:
 
 ```java
-public class HybridDAO implements CommonService {
+public class HybridDAO implements WorkflowStore {
     
     private DocumentStore documentStore; // For workflow definitions
     private RelationalDB relationalDB;   // For structured queries
     
     @Override
-    public void save(Serializable id, Object object) {
+    public void saveOrUpdate(Serializable id, Object object) {
         if (object instanceof WorkflowDefinition) {
             // Store as document
-            documentStore.save(id, object);
+            documentStore.put(id, WorkflowJson.write(object));
         } else if (object instanceof WorkflowInfo) {
             // Store in both for querying
-            documentStore.save(id, object);
+            documentStore.put(id, WorkflowJson.write(object));
             relationalDB.saveMetadata(id, object);
         } else {
-            documentStore.save(id, object);
+            documentStore.put(id, WorkflowJson.write(object));
         }
     }
+    
+    // get / incrCounter omitted
 }
 ```
 
@@ -169,25 +161,22 @@ workflow-data/
 ### Key Implementation Details
 
 ```java
-public class FileDao implements CommonService {
+public class FileDao implements WorkflowStore {
     
     private final String storageDir;
-    private final ObjectMapper mapper;
     
     public FileDao(String storageDir) {
         this.storageDir = storageDir;
-        this.mapper = new ObjectMapper();
         createDirectoryIfNeeded();
     }
     
     @Override
-    public void save(Serializable id, Object object) {
+    public void saveOrUpdate(Serializable id, Object object) {
         File file = new File(storageDir, id.toString() + ".json");
         
         try {
             // Convert to JSON
-            String json = mapper.writerWithDefaultPrettyPrinter()
-                               .writeValueAsString(object);
+            String json = WorkflowJson.write(object);
             
             // Write atomically
             File tempFile = new File(file.getAbsolutePath() + ".tmp");
@@ -212,50 +201,12 @@ public class FileDao implements CommonService {
         }
         
         try {
-            String json = new String(
-                Files.readAllBytes(file.toPath()), 
-                StandardCharsets.UTF_8
-            );
-            return mapper.readValue(json, objectClass);
+            String json = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            return WorkflowJson.read(json, objectClass);
             
         } catch (IOException e) {
             throw new RuntimeException("Failed to read " + id, e);
         }
-    }
-    
-    @Override
-    public void delete(Serializable id) {
-        File file = new File(storageDir, id.toString() + ".json");
-        if (file.exists()) {
-            file.delete();
-        }
-    }
-    
-    @Override
-    public <T> List<T> getAll(Class<T> type) {
-        File dir = new File(storageDir);
-        File[] files = dir.listFiles((d, name) -> name.endsWith(".json"));
-        
-        if (files == null) {
-            return Collections.emptyList();
-        }
-        
-        List<T> results = new ArrayList<>();
-        for (File file : files) {
-            try {
-                String json = new String(
-                    Files.readAllBytes(file.toPath()),
-                    StandardCharsets.UTF_8
-                );
-                T obj = mapper.readValue(json, type);
-                results.add(obj);
-            } catch (Exception e) {
-                // Skip incompatible files
-                log.warn("Cannot deserialize {} to {}", file.getName(), type);
-            }
-        }
-        
-        return results;
     }
     
     @Override
@@ -294,24 +245,10 @@ public class FileDao implements CommonService {
 The provided `PostgresCommonDAO` shows how to implement with JPA:
 
 ```java
-public class PostgresCommonDAO implements CommonService {
+public class PostgresCommonDAO implements WorkflowStore {
     
     @PersistenceContext
     private EntityManager entityManager;
-    
-    @Override
-    @Transactional
-    public void save(Serializable id, Object object) {
-        entityManager.persist(object);
-        entityManager.flush(); // Ensure immediate persistence for crash recovery
-    }
-    
-    @Override
-    @Transactional
-    public void update(Serializable id, Object object) {
-        entityManager.merge(object);
-        entityManager.flush();
-    }
     
     @Override
     @Transactional
@@ -326,18 +263,7 @@ public class PostgresCommonDAO implements CommonService {
                 entityManager.persist(object);
             }
         }
-        entityManager.flush();
-    }
-    
-    @Override
-    @Transactional
-    public void delete(Serializable id) {
-        // Note: Need to know the type - this is a limitation
-        // Implementation would need type information
-        Object obj = entityManager.find(Object.class, id);
-        if (obj != null) {
-            entityManager.remove(obj);
-        }
+        entityManager.flush(); // Ensure immediate persistence for crash recovery
     }
     
     @Override
@@ -347,55 +273,8 @@ public class PostgresCommonDAO implements CommonService {
     }
     
     @Override
-    @Transactional(readOnly = true)
-    public <T> T getLocked(Class<T> objectClass, Serializable id) {
-        return entityManager.find(
-            objectClass, 
-            id, 
-            LockModeType.PESSIMISTIC_WRITE
-        );
-    }
-    
-    @Override
     @Transactional
-    public void saveCollection(Collection objects) {
-        for (Object obj : objects) {
-            entityManager.persist(obj);
-        }
-        entityManager.flush();
-    }
-    
-    @Override
-    @Transactional(readOnly = true)
-    public <T> List<T> getAll(Class<T> type) {
-        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        CriteriaQuery<T> query = cb.createQuery(type);
-        Root<T> root = query.from(type);
-        query.select(root);
-        
-        return entityManager.createQuery(query).getResultList();
-    }
-    
-    @Override
-    @Transactional(readOnly = true)
-    public <T> T getUniqueItem(Class<T> type, String keyName, String keyValue) {
-        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        CriteriaQuery<T> query = cb.createQuery(type);
-        Root<T> root = query.from(type);
-        
-        query.select(root)
-             .where(cb.equal(root.get(keyName), keyValue));
-        
-        try {
-            return entityManager.createQuery(query).getSingleResult();
-        } catch (NoResultException e) {
-            return null;
-        }
-    }
-    
-    @Override
-    @Transactional
-    public synchronized long incrCounter(String counterName) {
+    public long incrCounter(String counterName) {
         // Use database sequence or dedicated counter table
         String sql = "INSERT INTO workflow_counters (name, value) " +
                      "VALUES (:name, 1) " +
@@ -462,7 +341,7 @@ CREATE TABLE workflow_counters (
 ### MongoDB Example
 
 ```java
-public class MongoDAO implements CommonService {
+public class MongoDAO implements WorkflowStore {
     
     private final MongoDatabase database;
     private final String collectionName = "workflow_objects";
@@ -472,40 +351,14 @@ public class MongoDAO implements CommonService {
     }
     
     @Override
-    public void save(Serializable id, Object object) {
-        MongoCollection<Document> collection = database.getCollection(collectionName);
-        
-        // Convert object to BSON document
-        Document doc = new Document()
-            .append("_id", id.toString())
-            .append("_type", object.getClass().getName())
-            .append("_data", toBson(object));
-        
-        collection.insertOne(doc);
-    }
-    
-    @Override
-    public void update(Serializable id, Object object) {
-        MongoCollection<Document> collection = database.getCollection(collectionName);
-        
-        Document doc = new Document()
-            .append("_type", object.getClass().getName())
-            .append("_data", toBson(object));
-        
-        collection.updateOne(
-            Filters.eq("_id", id.toString()),
-            new Document("$set", doc)
-        );
-    }
-    
-    @Override
     public void saveOrUpdate(Serializable id, Object object) {
         MongoCollection<Document> collection = database.getCollection(collectionName);
         
+        // Store the JSON form of the object
         Document doc = new Document()
             .append("_id", id.toString())
-            .append("_type", object.getClass().getName())
-            .append("_data", toBson(object));
+            .append("_type", WorkflowJson.kindOf(object).name())
+            .append("_data", WorkflowJson.write(object));
         
         collection.replaceOne(
             Filters.eq("_id", id.toString()),
@@ -523,46 +376,7 @@ public class MongoDAO implements CommonService {
             return null;
         }
         
-        return fromBson(doc.get("_data", Document.class), objectClass);
-    }
-    
-    @Override
-    public void delete(Serializable id) {
-        MongoCollection<Document> collection = database.getCollection(collectionName);
-        collection.deleteOne(Filters.eq("_id", id.toString()));
-    }
-    
-    @Override
-    public <T> List<T> getAll(Class<T> type) {
-        MongoCollection<Document> collection = database.getCollection(collectionName);
-        
-        List<T> results = new ArrayList<>();
-        
-        collection.find(Filters.eq("_type", type.getName()))
-                  .forEach(doc -> {
-                      T obj = fromBson(doc.get("_data", Document.class), type);
-                      results.add(obj);
-                  });
-        
-        return results;
-    }
-    
-    @Override
-    public <T> T getUniqueItem(Class<T> type, String keyName, String keyValue) {
-        MongoCollection<Document> collection = database.getCollection(collectionName);
-        
-        Document doc = collection.find(
-            Filters.and(
-                Filters.eq("_type", type.getName()),
-                Filters.eq("_data." + keyName, keyValue)
-            )
-        ).first();
-        
-        if (doc == null) {
-            return null;
-        }
-        
-        return fromBson(doc.get("_data", Document.class), type);
+        return WorkflowJson.read(doc.getString("_data"), objectClass);
     }
     
     @Override
@@ -579,25 +393,6 @@ public class MongoDAO implements CommonService {
         
         return result.getLong("value");
     }
-    
-    @Override
-    public <T> T getLocked(Class<T> objectClass, Serializable id) {
-        // MongoDB doesn't have traditional row-level locking
-        // Use optimistic locking with version field or
-        // implement distributed lock
-        return get(objectClass, id);
-    }
-    
-    private Document toBson(Object object) {
-        // Serialize to BSON
-        String json = objectMapper.writeValueAsString(object);
-        return Document.parse(json);
-    }
-    
-    private <T> T fromBson(Document doc, Class<T> clazz) {
-        String json = doc.toJson();
-        return objectMapper.readValue(json, clazz);
-    }
 }
 ```
 
@@ -607,7 +402,6 @@ public class MongoDAO implements CommonService {
 // Create indexes for efficient queries
 db.workflow_objects.createIndex({ "_id": 1 });
 db.workflow_objects.createIndex({ "_type": 1 });
-db.workflow_objects.createIndex({ "_type": 1, "_data.caseId": 1 });
 db.counters.createIndex({ "_id": 1 });
 ```
 
@@ -630,7 +424,7 @@ db.counters.createIndex({ "_id": 1 });
 ### AWS DynamoDB Example
 
 ```java
-public class DynamoDBDAO implements CommonService {
+public class DynamoDBDAO implements WorkflowStore {
     
     private final DynamoDbClient dynamoDb;
     private final String tableName = "workflow_objects";
@@ -640,11 +434,12 @@ public class DynamoDBDAO implements CommonService {
     }
     
     @Override
-    public void save(Serializable id, Object object) {
+    public void saveOrUpdate(Serializable id, Object object) {
+        // DynamoDB put is always upsert
         Map<String, AttributeValue> item = new HashMap<>();
         item.put("id", AttributeValue.builder().s(id.toString()).build());
-        item.put("type", AttributeValue.builder().s(object.getClass().getName()).build());
-        item.put("data", AttributeValue.builder().s(toJson(object)).build());
+        item.put("type", AttributeValue.builder().s(WorkflowJson.kindOf(object).name()).build());
+        item.put("data", AttributeValue.builder().s(WorkflowJson.write(object)).build());
         item.put("timestamp", AttributeValue.builder().n(String.valueOf(System.currentTimeMillis())).build());
         
         PutItemRequest request = PutItemRequest.builder()
@@ -653,12 +448,6 @@ public class DynamoDBDAO implements CommonService {
             .build();
         
         dynamoDb.putItem(request);
-    }
-    
-    @Override
-    public void saveOrUpdate(Serializable id, Object object) {
-        // DynamoDB put is always upsert
-        save(id, object);
     }
     
     @Override
@@ -675,40 +464,7 @@ public class DynamoDBDAO implements CommonService {
         }
         
         String json = response.item().get("data").s();
-        return fromJson(json, objectClass);
-    }
-    
-    @Override
-    public void delete(Serializable id) {
-        DeleteItemRequest request = DeleteItemRequest.builder()
-            .tableName(tableName)
-            .key(Map.of("id", AttributeValue.builder().s(id.toString()).build()))
-            .build();
-        
-        dynamoDb.deleteItem(request);
-    }
-    
-    @Override
-    public <T> List<T> getAll(Class<T> type) {
-        // Use Query or Scan with filter
-        ScanRequest request = ScanRequest.builder()
-            .tableName(tableName)
-            .filterExpression("#type = :typeValue")
-            .expressionAttributeNames(Map.of("#type", "type"))
-            .expressionAttributeValues(Map.of(
-                ":typeValue", AttributeValue.builder().s(type.getName()).build()
-            ))
-            .build();
-        
-        ScanResponse response = dynamoDb.scan(request);
-        
-        List<T> results = new ArrayList<>();
-        for (Map<String, AttributeValue> item : response.items()) {
-            String json = item.get("data").s();
-            results.add(fromJson(json, type));
-        }
-        
-        return results;
+        return WorkflowJson.read(json, objectClass);
     }
     
     @Override
@@ -761,7 +517,7 @@ public class DynamoDBDAO implements CommonService {
 ```java
 @Test
 public void testSaveAndGet() {
-    CommonService dao = new YourCustomDAO();
+    WorkflowStore dao = new YourCustomDAO();
     
     // Create test workflow info
     WorkflowInfo info = new WorkflowInfo();
@@ -771,7 +527,7 @@ public void testSaveAndGet() {
     String id = "workflow_process_info-test-123";
     
     // Save
-    dao.save(id, info);
+    dao.saveOrUpdate(id, info);
     
     // Retrieve
     WorkflowInfo retrieved = dao.get(WorkflowInfo.class, id);
@@ -783,7 +539,7 @@ public void testSaveAndGet() {
 
 @Test
 public void testSaveOrUpdate() {
-    CommonService dao = new YourCustomDAO();
+    WorkflowStore dao = new YourCustomDAO();
     String id = "workflow_process_info-test-456";
     
     // First save
@@ -805,7 +561,7 @@ public void testSaveOrUpdate() {
 
 @Test
 public void testCounterIncrement() {
-    CommonService dao = new YourCustomDAO();
+    WorkflowStore dao = new YourCustomDAO();
     
     long val1 = dao.incrCounter("test_counter");
     long val2 = dao.incrCounter("test_counter");
@@ -817,7 +573,7 @@ public void testCounterIncrement() {
 
 @Test
 public void testConcurrentAccess() throws InterruptedException {
-    CommonService dao = new YourCustomDAO();
+    WorkflowStore dao = new YourCustomDAO();
     int threadCount = 10;
     CountDownLatch latch = new CountDownLatch(threadCount);
     
@@ -827,7 +583,7 @@ public void testConcurrentAccess() throws InterruptedException {
             try {
                 WorkflowInfo info = new WorkflowInfo();
                 info.setCaseId("concurrent-" + index);
-                dao.save("workflow_process_info-concurrent-" + index, info);
+                dao.saveOrUpdate("workflow_process_info-concurrent-" + index, info);
             } finally {
                 latch.countDown();
             }
@@ -910,14 +666,14 @@ public void testCrashRecovery() {
 
 ```java
 // ✅ Good: Atomic write
-public void save(Serializable id, Object object) {
+public void saveOrUpdate(Serializable id, Object object) {
     File temp = new File(path + ".tmp");
     writeToFile(temp, object);
     Files.move(temp.toPath(), new File(path).toPath(), ATOMIC_MOVE);
 }
 
 // ❌ Bad: Non-atomic write
-public void save(Serializable id, Object object) {
+public void saveOrUpdate(Serializable id, Object object) {
     File file = new File(path);
     writeToFile(file, object); // Can be corrupted if crash happens during write
 }
@@ -927,11 +683,11 @@ public void save(Serializable id, Object object) {
 
 ```java
 @Override
-public void save(Serializable id, Object object) {
+public void saveOrUpdate(Serializable id, Object object) {
     try {
-        String json = mapper.writeValueAsString(object);
+        String json = WorkflowJson.write(object);
         storage.put(id.toString(), json);
-    } catch (JsonProcessingException e) {
+    } catch (IllegalStateException e) {
         throw new WorkflowRuntimeException(
             "Cannot serialize object with id: " + id,
             e
@@ -940,21 +696,17 @@ public void save(Serializable id, Object object) {
 }
 ```
 
-### 3. Implement Proper Locking
+### 3. Serialize Operations on the Same Case
+
+`WorkflowStore` has no locking method. Concurrent operations on the **same** case id must be
+serialized by the caller (e.g. a database row lock or a distributed lock):
 
 ```java
-@Override
-public <T> T getLocked(Class<T> objectClass, Serializable id) {
-    // Use database locking
-    return entityManager.find(objectClass, id, LockModeType.PESSIMISTIC_WRITE);
-    
-    // Or implement distributed lock
-    Lock lock = lockService.acquire(id.toString());
-    try {
-        return get(objectClass, id);
-    } finally {
-        lock.release();
-    }
+Lock lock = lockService.acquire(caseId);
+try {
+    rts.resumeCase(caseId);
+} finally {
+    lock.release();
 }
 ```
 
@@ -964,8 +716,7 @@ public <T> T getLocked(Class<T> objectClass, Serializable id) {
 // Workflow primarily does:
 // 1. Get workflow info by case ID (frequent)
 // 2. Get workflow definition by case ID (frequent)
-// 3. List all cases (rare, admin only)
-// 4. Get by unique key (occasional)
+// 3. Increment the audit-log counter (every step)
 
 // Optimize for #1 and #2
 @Override
@@ -988,8 +739,8 @@ public <T> T get(Class<T> objectClass, Serializable id) {
 ```java
 @Override
 @Transactional
-public void save(Serializable id, Object object) {
-    entityManager.persist(object);
+public void saveOrUpdate(Serializable id, Object object) {
+    entityManager.merge(object);
     entityManager.flush(); // Critical for crash recovery!
 }
 ```
@@ -1027,14 +778,14 @@ public class DAOBenchmark {
     
     @Test
     public void benchmarkSave() {
-        CommonService dao = new YourCustomDAO();
+        WorkflowStore dao = new YourCustomDAO();
         int iterations = 1000;
         
         long start = System.currentTimeMillis();
         
         for (int i = 0; i < iterations; i++) {
             WorkflowInfo info = createTestWorkflowInfo(i);
-            dao.save("workflow_process_info-bench-" + i, info);
+            dao.saveOrUpdate("workflow_process_info-bench-" + i, info);
         }
         
         long duration = System.currentTimeMillis() - start;
@@ -1062,24 +813,17 @@ public class DAOBenchmark {
 ### Optimization Techniques
 
 ```java
-// 1. Batch operations
-@Override
-public void saveCollection(Collection objects) {
-    // Batch instead of individual saves
-    executeBatch(objects);
-}
-
-// 2. Connection pooling
+// 1. Connection pooling
 HikariConfig config = new HikariConfig();
 config.setMaximumPoolSize(20);
 config.setMinimumIdle(5);
 DataSource dataSource = new HikariDataSource(config);
 
-// 3. Async writes (if appropriate)
+// 2. Async writes (if appropriate)
 private ExecutorService asyncWriter = Executors.newSingleThreadExecutor();
 
 @Override
-public void save(Serializable id, Object object) {
+public void saveOrUpdate(Serializable id, Object object) {
     // Synchronous for crash recovery
     if (isWorkflowInfo(object)) {
         saveSync(id, object);
@@ -1134,14 +878,14 @@ A: Not for writes. Reads can use replicas if replication lag is acceptable (usua
 ```java
 // Ensure flush in JPA
 @Override
-public void save(Serializable id, Object object) {
-    entityManager.persist(object);
+public void saveOrUpdate(Serializable id, Object object) {
+    entityManager.merge(object);
     entityManager.flush(); // Add this!
 }
 
 // Ensure commit in JDBC
 @Override
-public void save(Serializable id, Object object) {
+public void saveOrUpdate(Serializable id, Object object) {
     // ... save logic
     connection.commit(); // Add this!
 }
@@ -1162,7 +906,7 @@ Files.move(tempFile, targetFile, ATOMIC_MOVE);
 **Solutions**:
 ```java
 // Use write-ahead log pattern
-public void save(Serializable id, Object object) {
+public void saveOrUpdate(Serializable id, Object object) {
     // 1. Write to temporary location
     File tempFile = new File(path + ".tmp");
     writeObject(tempFile, object);
@@ -1184,7 +928,7 @@ public void save(Serializable id, Object object) {
 ```java
 // Add timing logs
 @Override
-public void save(Serializable id, Object object) {
+public void saveOrUpdate(Serializable id, Object object) {
     long start = System.currentTimeMillis();
     try {
         actualSave(id, object);
@@ -1204,37 +948,24 @@ public void save(Serializable id, Object object) {
 - Optimize indexes in database
 - Consider async writes for audit logs
 
-### Issue: Locking Conflicts
+### Issue: Concurrent Updates to the Same Case
 
-**Symptoms**: Deadlocks, timeout exceptions
+**Symptoms**: Lost updates, inconsistent workflow state
 
 **Causes**:
-- Incorrect lock ordering
-- Holding locks too long
-- No lock timeout configured
+- Two operations on the same case id running at the same time
+- `WorkflowStore` has no locking method: serializing operations on a case is the caller's job
 
 **Solutions**:
 ```java
-// Set lock timeout
-@Override
-public <T> T getLocked(Class<T> objectClass, Serializable id) {
-    Map<String, Object> properties = new HashMap<>();
-    properties.put("javax.persistence.lock.timeout", 5000); // 5 seconds
-    
-    return entityManager.find(
-        objectClass, 
-        id, 
-        LockModeType.PESSIMISTIC_WRITE,
-        properties
-    );
-}
-
-// Use consistent lock ordering
-public void lockMultiple(List<String> ids) {
-    // Always lock in sorted order to prevent deadlocks
-    Collections.sort(ids);
-    for (String id : ids) {
-        getLocked(WorkflowInfo.class, id);
+// Serialize operations per case id (e.g. a database row lock or a distributed lock)
+public void resumeSafely(RuntimeService rts, String caseId) {
+    RLock lock = redisson.getLock("lock:" + caseId);
+    lock.lock(30, TimeUnit.SECONDS);
+    try {
+        rts.resumeCase(caseId);
+    } finally {
+        lock.unlock();
     }
 }
 ```
@@ -1244,43 +975,21 @@ public void lockMultiple(List<String> ids) {
 Here's a complete example using Redis for high-performance caching:
 
 ```java
-public class RedisDAO implements CommonService {
+public class RedisDAO implements WorkflowStore {
     
     private final RedissonClient redisson;
-    private final ObjectMapper mapper;
     
     public RedisDAO(String redisUrl) {
         Config config = new Config();
         config.useSingleServer().setAddress(redisUrl);
         this.redisson = Redisson.create(config);
-        this.mapper = new ObjectMapper();
-    }
-    
-    @Override
-    public void save(Serializable id, Object object) {
-        RBucket<String> bucket = redisson.getBucket(id.toString());
-        try {
-            String json = mapper.writeValueAsString(object);
-            bucket.set(json);
-        } catch (JsonProcessingException e) {
-            throw new WorkflowRuntimeException("Cannot serialize: " + id, e);
-        }
-    }
-    
-    @Override
-    public void update(Serializable id, Object object) {
-        save(id, object); // Redis SET is always upsert
     }
     
     @Override
     public void saveOrUpdate(Serializable id, Object object) {
-        save(id, object);
-    }
-    
-    @Override
-    public void delete(Serializable id) {
+        // Redis SET is always upsert
         RBucket<String> bucket = redisson.getBucket(id.toString());
-        bucket.delete();
+        bucket.set(WorkflowJson.write(object));
     }
     
     @Override
@@ -1292,126 +1001,13 @@ public class RedisDAO implements CommonService {
             return null;
         }
         
-        try {
-            return mapper.readValue(json, objectClass);
-        } catch (JsonProcessingException e) {
-            throw new WorkflowRuntimeException("Cannot deserialize: " + id, e);
-        }
-    }
-    
-    @Override
-    public <T> T getLocked(Class<T> objectClass, Serializable id) {
-        RLock lock = redisson.getLock("lock:" + id);
-        
-        try {
-            // Try to acquire lock with timeout
-            boolean acquired = lock.tryLock(5, 30, TimeUnit.SECONDS);
-            if (!acquired) {
-                throw new WorkflowRuntimeException("Cannot acquire lock: " + id);
-            }
-            
-            return get(objectClass, id);
-            
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new WorkflowRuntimeException("Lock interrupted: " + id, e);
-        }
-        // Note: Lock must be released by caller
-    }
-    
-    @Override
-    public void saveCollection(Collection objects) {
-        RBatch batch = redisson.createBatch();
-        
-        for (Object obj : objects) {
-            try {
-                String id = extractId(obj);
-                String json = mapper.writeValueAsString(obj);
-                batch.getBucket(id).setAsync(json);
-            } catch (Exception e) {
-                throw new WorkflowRuntimeException("Batch save failed", e);
-            }
-        }
-        
-        batch.execute();
-    }
-    
-    @Override
-    public void saveOrUpdateCollection(Collection objects) {
-        saveCollection(objects); // Same as save for Redis
-    }
-    
-    @Override
-    public <T> List<T> getAll(Class<T> type) {
-        // Use Redis SCAN to avoid blocking
-        List<T> results = new ArrayList<>();
-        RKeys keys = redisson.getKeys();
-        
-        // This is expensive - consider maintaining an index
-        Iterable<String> allKeys = keys.getKeysByPattern("*");
-        
-        for (String key : allKeys) {
-            try {
-                T obj = get(type, key);
-                if (obj != null) {
-                    results.add(obj);
-                }
-            } catch (Exception e) {
-                // Skip incompatible keys
-                log.debug("Cannot deserialize {} to {}", key, type.getName());
-            }
-        }
-        
-        return results;
-    }
-    
-    @Override
-    public <T> T getUniqueItem(Class<T> type, String keyName, String keyValue) {
-        // Redis doesn't have secondary indexes by default
-        // Options:
-        // 1. Maintain separate index manually
-        // 2. Use RedisSearch module
-        // 3. Scan all keys (slow)
-        
-        // Example: Manual index
-        String indexKey = "index:" + type.getName() + ":" + keyName + ":" + keyValue;
-        RBucket<String> indexBucket = redisson.getBucket(indexKey);
-        String objectId = indexBucket.get();
-        
-        if (objectId == null) {
-            return null;
-        }
-        
-        return get(type, objectId);
+        return WorkflowJson.read(json, objectClass);
     }
     
     @Override
     public long incrCounter(String counterName) {
         RAtomicLong counter = redisson.getAtomicLong("counter:" + counterName);
         return counter.incrementAndGet();
-    }
-    
-    @Override
-    public Map<Serializable, Serializable> makeClone(Object object, IdFactory idFactory) {
-        // Default implementation - override if needed
-        throw new UnsupportedOperationException("Clone not implemented for Redis DAO");
-    }
-    
-    @Override
-    public Serializable getMinimalId(Comparator<Serializable> comparator) {
-        // Default implementation - override if needed
-        throw new UnsupportedOperationException("getMinimalId not implemented for Redis DAO");
-    }
-    
-    // Helper method to extract ID from object
-    private String extractId(Object obj) throws Exception {
-        // Use reflection or known patterns
-        if (obj instanceof WorkflowInfo) {
-            return "workflow_process_info-" + ((WorkflowInfo) obj).getCaseId();
-        } else if (obj instanceof WorkflowDefinition) {
-            return "journey-" + ((WorkflowDefinition) obj).getCaseId();
-        }
-        throw new IllegalArgumentException("Cannot extract ID from: " + obj.getClass());
     }
     
     // Cleanup
@@ -1446,8 +1042,8 @@ dao.shutdown();
 public class DAOMigration {
     
     public static void migrate(
-        CommonService sourceDAO,
-        CommonService targetDAO,
+        WorkflowStore sourceDAO,
+        WorkflowStore targetDAO,
         List<String> caseIds
     ) {
         log.info("Starting migration of {} cases", caseIds.size());
@@ -1466,28 +1062,28 @@ public class DAOMigration {
     
     private static void migrateCaseData(
         String caseId,
-        CommonService source,
-        CommonService target
+        WorkflowStore source,
+        WorkflowStore target
     ) {
         // 1. Migrate workflow definition
         String defKey = "journey-" + caseId;
         WorkflowDefinition def = source.get(WorkflowDefinition.class, defKey);
         if (def != null) {
-            target.save(defKey, def);
+            target.saveOrUpdate(defKey, def);
         }
         
         // 2. Migrate workflow info
         String infoKey = "workflow_process_info-" + caseId;
         WorkflowInfo info = source.get(WorkflowInfo.class, infoKey);
         if (info != null) {
-            target.save(infoKey, info);
+            target.saveOrUpdate(infoKey, info);
         }
         
         // 3. Migrate SLA config
         String slaKey = "journey_sla-" + caseId;
         Object sla = source.get(Object.class, slaKey);
         if (sla != null) {
-            target.save(slaKey, sla);
+            target.saveOrUpdate(slaKey, sla);
         }
         
         // 4. Migrate audit logs (optional - can be large)
@@ -1497,8 +1093,8 @@ public class DAOMigration {
     @SuppressWarnings("unchecked")
     private static void migrateAuditLogs(
         String caseId,
-        CommonService source,
-        CommonService target
+        WorkflowStore source,
+        WorkflowStore target
     ) {
         // Audit logs use pattern: audit_log-{caseId}_{seq}_{step}
         // This requires listing all keys - implementation depends on DAO
@@ -1514,7 +1110,7 @@ public class DAOMigration {
                 for (File file : files) {
                     String key = file.getName().replace(".json", "");
                     Object log = source.get(Object.class, key);
-                    target.save(key, log);
+                    target.saveOrUpdate(key, log);
                 }
             }
         }
@@ -1543,7 +1139,7 @@ Implementing a custom DAO allows you to:
 ✅ Scale according to your needs  
 
 **Key Requirements**:
-1. Implement all `CommonService` methods
+1. Implement the three `WorkflowStore` methods (`get`, `saveOrUpdate`, `incrCounter`)
 2. Ensure atomic writes for crash recovery
 3. Support concurrent access
 4. Provide adequate performance

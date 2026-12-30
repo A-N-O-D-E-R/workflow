@@ -1,15 +1,12 @@
 package com.anode.workflow.storage.db.sql.postgres;
 
-import com.anode.tool.service.CommonService;
-import com.anode.tool.service.IdFactory;
-
+import com.anode.workflow.storage.WorkflowStore;
 import jakarta.persistence.Column;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
-
 import java.io.Serializable;
 import java.lang.reflect.Field;
 import java.sql.Connection;
@@ -20,14 +17,12 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-public class PostgresCommonDAO implements CommonService {
+public class PostgresCommonDAO implements WorkflowStore {
 
     private Connection connection;
 
@@ -164,13 +159,11 @@ public class PostgresCommonDAO implements CommonService {
         return null;
     }
 
-    @Override
     public void delete(Serializable arg0) {
         // TODO Auto-generated method stub
         throw new UnsupportedOperationException("Unimplemented method 'delete'");
     }
 
-    @Override
     public void save(Serializable id, Object entity) {
         Class<?> clazz = entity.getClass();
         String tableName = getTableName(clazz);
@@ -280,7 +273,6 @@ public class PostgresCommonDAO implements CommonService {
         return null;
     }
 
-    @Override
     public void update(Serializable id, Object entity) {
         Class<?> clazz = entity.getClass();
         String table = getTableName(clazz);
@@ -318,7 +310,6 @@ public class PostgresCommonDAO implements CommonService {
 
     // -------------------- Helper & Batch Methods --------------------
 
-    @Override
     public void saveCollection(Collection collection) {
         for (Object o : collection) save(null, o);
     }
@@ -339,12 +330,10 @@ public class PostgresCommonDAO implements CommonService {
         }
     }
 
-    @Override
     public void saveOrUpdateCollection(Collection collection) {
         for (Object o : collection) saveOrUpdate(null, o);
     }
 
-    @Override
     public <T> T getLocked(Class<T> clazz, Serializable id) {
         String table = getTableName(clazz);
         Field idField = getIdField(clazz);
@@ -369,7 +358,6 @@ public class PostgresCommonDAO implements CommonService {
         return null;
     }
 
-    @Override
     public <T> List<T> getAll(Class<T> type) {
         String tableName = getTableName(type);
         List<T> result = new ArrayList<>();
@@ -402,7 +390,6 @@ public class PostgresCommonDAO implements CommonService {
         return result;
     }
 
-    @Override
     public <T> T getUniqueItem(Class<T> type, String uniqueKeyName, String uniqueKeyValue) {
         String tableName = getTableName(type);
         String columnName = uniqueKeyName;
@@ -490,40 +477,6 @@ public class PostgresCommonDAO implements CommonService {
         return newValue;
     }
 
-    @Override
-    public Map<Serializable, Serializable> makeClone(Object obj, IdFactory idFactory) {
-        Map<Serializable, Serializable> idMapping = new HashMap<>();
-        Class<?> clazz = obj.getClass();
-        try {
-            Field idField = getIdField(clazz);
-            idField.setAccessible(true);
-            Serializable oldId = (Serializable) idField.get(obj);
-
-            // Create new instance
-            Object clone = clazz.getDeclaredConstructor().newInstance();
-
-            for (Field field : getPersistentFields(clazz)) {
-                field.setAccessible(true);
-                if (field.equals(idField)) {
-                    // Generate new ID using IdFactory
-                    Serializable newId = idFactory.newId();
-                    field.set(clone, newId);
-                    idFactory.consumeId(newId);
-                    idMapping.put(oldId, newId);
-                } else {
-                    Object value = field.get(obj);
-                    field.set(clone, value);
-                }
-            }
-
-        } catch (Exception e) {
-            throw new RuntimeException(
-                    "Failed to clone object of class " + clazz.getSimpleName(), e);
-        }
-        return idMapping;
-    }
-
-    @Override
     public Serializable getMinimalId(Comparator<Serializable> comparator) {
         String table = "counters";
         List<Serializable> ids = new ArrayList<>();

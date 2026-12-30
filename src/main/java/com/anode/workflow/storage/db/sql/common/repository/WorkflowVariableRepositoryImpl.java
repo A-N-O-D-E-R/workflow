@@ -1,6 +1,5 @@
 package com.anode.workflow.storage.db.sql.common.repository;
 
-import com.anode.tool.service.CommonRepository;
 import com.anode.workflow.entities.workflows.WorkflowVariable;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityTransaction;

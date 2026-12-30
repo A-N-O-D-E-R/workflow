@@ -2,11 +2,10 @@ package com.anode.workflow.test_durable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.document.JDocument;
 import com.anode.workflow.RouteResponseFactory;
 import com.anode.workflow.StepResponseFactory;
 import com.anode.workflow.TestHandler;
+import com.anode.workflow.TestResources;
 import com.anode.workflow.WorkflowService;
 import com.anode.workflow.entities.steps.responses.StepResponseType;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
@@ -32,7 +31,6 @@ class DurableResumeTest {
 
     @BeforeAll
     static void initEngine() {
-        AbstractMapper.loadModel();
         WorkflowService.init(10, 30000, "-");
     }
 
@@ -48,9 +46,9 @@ class DurableResumeTest {
     }
 
     private static WorkflowDefinition linearJourney() {
-        String json = StringUtils.getResourceAsString(
+        String json = TestResources.getResourceAsString(
                 DurableResumeTest.class, "/workflow_service/journey_00_linear.json");
-        return WorkflowDefinitionMapper.toEntity(new JDocument(json));
+        return WorkflowDefinitionMapper.toEntity(AbstractMapper.parse(json));
     }
 
     @Test

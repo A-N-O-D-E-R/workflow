@@ -5,16 +5,17 @@ import com.anode.workflow.entities.workflows.WorkflowDefinition;
 import com.anode.workflow.entities.workflows.WorkflowInfo;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.introspect.AnnotatedMember;
-import com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import jakarta.persistence.Transient;
 import java.util.List;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.MapperConfig;
+import tools.jackson.databind.introspect.AnnotatedMember;
+import tools.jackson.databind.introspect.JacksonAnnotationIntrospector;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * JSON form of everything the engine persists through its DAO, for stores that keep text (a
@@ -42,14 +43,18 @@ public final class WorkflowJson {
      */
     private static final ObjectMapper MAPPER =
             JsonMapper.builder()
-                    .visibility(PropertyAccessor.ALL, Visibility.NONE)
-                    .visibility(PropertyAccessor.FIELD, Visibility.ANY)
+                    .changeDefaultVisibility(
+                            vc ->
+                                    vc.withVisibility(PropertyAccessor.ALL, Visibility.NONE)
+                                            .withVisibility(PropertyAccessor.FIELD, Visibility.ANY))
                     .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                     .annotationIntrospector(
                             new JacksonAnnotationIntrospector() {
                                 @Override
-                                public boolean hasIgnoreMarker(AnnotatedMember m) {
-                                    return m.hasAnnotation(Transient.class) || super.hasIgnoreMarker(m);
+                                public boolean hasIgnoreMarker(
+                                        MapperConfig<?> config, AnnotatedMember m) {
+                                    return m.hasAnnotation(Transient.class)
+                                            || super.hasIgnoreMarker(config, m);
                                 }
                             })
                     .build();
@@ -79,7 +84,7 @@ public final class WorkflowJson {
         envelope.set("value", MAPPER.valueToTree(value));
         try {
             return MAPPER.writeValueAsString(envelope);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot serialize " + value.getClass().getName(), e);
         }
     }
@@ -91,17 +96,17 @@ public final class WorkflowJson {
     public static <T> T read(String json, Class<T> requested) {
         try {
             JsonNode envelope = MAPPER.readTree(json);
-            Kind kind = Kind.valueOf(envelope.required("kind").asText());
+            Kind kind = Kind.valueOf(envelope.required("kind").asString());
             JsonNode value = envelope.required("value");
             Object result =
                     switch (kind) {
                         case DEFINITION -> MAPPER.treeToValue(value, WorkflowDefinition.class);
                         case INFO -> MAPPER.treeToValue(value, WorkflowInfo.class);
                         case SLA -> MAPPER.treeToValue(value, SLA_TYPE);
-                        case TEXT -> value.asText();
+                        case TEXT -> value.asString();
                     };
             return requested.cast(result);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Cannot read a workflow document", e);
         }
     }

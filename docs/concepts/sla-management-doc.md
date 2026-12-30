@@ -185,7 +185,7 @@ public class WorkflowWithSLA {
         
         // 3. Save milestones
         String slaKey = "journey_sla-" + caseId;
-        dao.save(slaKey, milestones);
+        dao.saveOrUpdate(slaKey, milestones);
         
         log.info("Started workflow {} with {} SLA milestones", caseId, milestones.size());
     }
@@ -217,9 +217,9 @@ public List<Milestone> loadSLA(String caseId) {
 ```java
 public class SLAService {
     
-    private final CommonService dao;
+    private final WorkflowStore dao;
     
-    public SLAService(CommonService dao) {
+    public SLAService(WorkflowStore dao) {
         this.dao = dao;
     }
     
@@ -340,7 +340,7 @@ public class SLAService {
     
     private void saveSLA(String caseId, List<Milestone> milestones) {
         String slaKey = "journey_sla-" + caseId;
-        dao.save(slaKey, milestones);
+        dao.saveOrUpdate(slaKey, milestones);
     }
 }
 ```
@@ -846,10 +846,10 @@ public class HolidayCalendar {
 public class SLADashboard {
     
     private final SLAService slaService;
-    private final CommonService dao;
+    private final WorkflowStore dao;
     
     public SLADashboardData getDashboardData() {
-        List<WorkflowInfo> allCases = dao.getAll(WorkflowInfo.class);
+        List<WorkflowInfo> allCases = listWorkflowInfos(); // store-specific query: WorkflowStore only reads by key
         
         SLADashboardData dashboard = new SLADashboardData();
         
@@ -1048,14 +1048,14 @@ public class SLAMonitor {
     private SLAService slaService;
     
     @Autowired
-    private CommonService dao;
+    private WorkflowStore dao;
     
     @Autowired
     private NotificationService notificationService;
     
     @Scheduled(fixedDelay = 60000) // Every minute
     public void monitorSLAs() {
-        List<WorkflowInfo> activeCases = dao.getAll(WorkflowInfo.class).stream()
+        List<WorkflowInfo> activeCases = listWorkflowInfos().stream() // store-specific query
             .filter(info -> !info.getIsComplete())
             .collect(Collectors.toList());
         
@@ -1237,7 +1237,7 @@ public class SLABreachHandler {
             }
         }
         
-        dao.update("workflow_process_info-" + caseId, info);
+        dao.saveOrUpdate("workflow_process_info-" + caseId, info);
         log.info("Reassigned case {} to escalated queue", caseId);
     }
     
@@ -1250,7 +1250,7 @@ public class SLABreachHandler {
         record.setBreachDuration(breachDuration);
         record.setResponsibleParty(milestone.getResponsibleParty());
         
-        dao.save("sla_breach-" + caseId + "-" + milestone.getName(), record);
+        dao.saveOrUpdate("sla_breach-" + caseId + "-" + milestone.getName(), record);
     }
 }
 

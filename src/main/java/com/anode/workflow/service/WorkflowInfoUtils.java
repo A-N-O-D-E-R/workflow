@@ -1,23 +1,23 @@
 package com.anode.workflow.service;
 
-import com.anode.tool.StringUtils;
-import com.anode.tool.service.CommonService;
-import com.anode.workflow.entities.steps.Step;
 import com.anode.workflow.entities.steps.Step.StepType;
+import com.anode.workflow.entities.steps.Step;
 import com.anode.workflow.entities.steps.responses.StepResponseType;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
 import com.anode.workflow.entities.workflows.WorkflowInfo;
 import com.anode.workflow.entities.workflows.WorkflowVariable;
-import com.anode.workflow.entities.workflows.paths.ExecPath;
 import com.anode.workflow.entities.workflows.paths.ExecPath.ExecPathStatus;
+import com.anode.workflow.entities.workflows.paths.ExecPath;
 import com.anode.workflow.exceptions.WorkflowRuntimeException;
 import com.anode.workflow.service.runtime.RuntimeService;
+import com.anode.workflow.storage.WorkflowStore;
+import com.anode.workflow.util.Strings;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class WorkflowInfoUtils {
     public static WorkflowInfo getWorkflowInfo(
-            CommonService dao, String caseId, WorkflowDefinition pd) {
+            WorkflowStore dao, String caseId, WorkflowDefinition pd) {
         WorkflowInfo pi = new WorkflowInfo(caseId, pd);
 
         WorkflowInfo newWorkflowInfo =
@@ -93,9 +93,9 @@ public class WorkflowInfoUtils {
             String ep = pid.getExecPaths().get(i).getName();
             if (sep == null) {
                 sep = ep;
-                snum = StringUtils.getCount(ep, '.');
+                snum = Strings.count(ep, '.');
             } else {
-                int num = StringUtils.getCount(ep, '.');
+                int num = Strings.count(ep, '.');
                 if (num < snum) {
                     snum = num;
                     sep = ep;
@@ -266,7 +266,7 @@ public class WorkflowInfoUtils {
                     String wb = pid.getExecPaths().get(i).getPendWorkBasket();
 
                     if ((wb != null) && (wb.isEmpty() == false)) {
-                        int newLevel = StringUtils.getCount(epName, '.');
+                        int newLevel = Strings.count(epName, '.');
                         if (newLevel > oldLevel) {
                             pendExecPath = epName;
                             oldLevel = newLevel;
