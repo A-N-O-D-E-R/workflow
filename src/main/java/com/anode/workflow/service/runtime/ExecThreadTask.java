@@ -24,6 +24,7 @@ import com.anode.workflow.entities.workflows.paths.ExecPath.ExecPathStatus;
 import com.anode.workflow.exceptions.WorkflowRuntimeException;
 import com.anode.workflow.service.AuditLogService;
 import com.anode.workflow.service.WorkflowComponantFactory;
+import com.anode.workflow.stream.LifecycleEvent;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -1070,6 +1071,8 @@ public class ExecThreadTask implements Runnable {
                             route.getType(),
                             workflowInfo.getWorkflowVariables(),
                             execPath.getName());
+            workflowContext.setStream(rts.caseStream());
+            rts.publishLifecycle(LifecycleEvent.Type.STEP_STARTED, workflowContext, null, null);
             InvokableRoute rule = (InvokableRoute) factory.getObject(workflowContext);
             rr = rule.executeRoute();
         } catch (Exception e) {
@@ -1087,6 +1090,7 @@ public class ExecThreadTask implements Runnable {
                             WorkflowService.instance().getErrorWorkbasket());
         }
 
+        publishStepCompleted(workflowContext, rr.getWorkBasket(), rr.getUnitResponseType());
         return rr;
     }
 
@@ -1109,6 +1113,8 @@ public class ExecThreadTask implements Runnable {
                             rts.lastPendWorkBasket,
                             rts.lastPendStep,
                             workflowInfo.isPendAtSameStep);
+            workflowContext.setStream(rts.caseStream());
+            rts.publishLifecycle(LifecycleEvent.Type.STEP_STARTED, workflowContext, null, null);
             InvokableTask iStep = (InvokableTask) factory.getObject(workflowContext);
             sr = iStep.executeStep();
         } catch (Exception e) {
@@ -1126,7 +1132,19 @@ public class ExecThreadTask implements Runnable {
                             WorkflowService.instance().getErrorWorkbasket());
         }
 
+        publishStepCompleted(workflowContext, sr.getWorkBasket(), sr.getUnitResponseType());
         return sr;
+    }
+
+    private void publishStepCompleted(
+            WorkflowContext workflowContext, String workBasket, StepResponseType response) {
+        if (workflowContext != null) {
+            rts.publishLifecycle(
+                    LifecycleEvent.Type.STEP_COMPLETED,
+                    workflowContext,
+                    workBasket,
+                    response == null ? null : response.name());
+        }
     }
 
     private void writeProcessInfoAndAuditLog(

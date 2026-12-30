@@ -4,6 +4,7 @@ import com.anode.workflow.entities.events.EventType;
 import com.anode.workflow.entities.steps.Step.StepType;
 import com.anode.workflow.service.ErrorHandler;
 import com.anode.workflow.service.runtime.RuntimeService;
+import com.anode.workflow.stream.CaseStream;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
@@ -131,6 +132,12 @@ public class WorkflowContext {
 
     /** Ticket/reference identifier for reopen operations. */
     private String ticketName = null;
+
+    /**
+     * Stream of this case, for tasks and routes to publish progress to; null unless the runtime
+     * service was given {@link com.anode.workflow.stream.WorkflowStreams}.
+     */
+    @ToString.Exclude private CaseStream stream = null;
 
     public WorkflowContext(
             String journeyName,
@@ -338,5 +345,10 @@ public class WorkflowContext {
         workflowContext.lastPendWorkBasket =
                 workflowInfo.getExecPath(workflowInfo.getPendExecPath()).getPrevPendWorkBasket();
         return workflowContext;
+    }
+
+    /** Attaches the case stream; called by the engine before a task or route is created. */
+    public void setStream(CaseStream stream) {
+        this.stream = stream;
     }
 }

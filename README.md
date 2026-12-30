@@ -1,8 +1,9 @@
 # workflow — embeddable Java orchestration engine
 
 Lightweight, embeddable workflow engine: JSON-defined journeys of tasks, singular and parallel
-routes, joins, pauses and tickets, with persisted state, crash recovery, work baskets and SLA
-milestones. No server to run.
+routes, joins, pauses and tickets, with persisted state, crash recovery, work baskets, SLA
+milestones and [workflow streams](docs/concepts/workflow-streams.md) for following a case live. No
+server to run.
 
 - Java 25. Runtime dependencies: Jackson 3, the Jakarta Persistence API (annotations only), SLF4J.
 - Spring Boot integration: [`workflow-spring-boot-starter`](https://github.com/A-N-O-D-E-R/workflow-springboot-starter).

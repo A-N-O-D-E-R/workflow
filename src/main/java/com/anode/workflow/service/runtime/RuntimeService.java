@@ -16,6 +16,9 @@ import com.anode.workflow.service.SlaQueueManager;
 import com.anode.workflow.service.SlaQueueService;
 import com.anode.workflow.service.WorkflowComponantFactory;
 import com.anode.workflow.service.WorkflowInfoUtils;
+import com.anode.workflow.stream.CaseStream;
+import com.anode.workflow.stream.LifecycleEvent;
+import com.anode.workflow.stream.WorkflowStreams;
 import com.anode.workflow.storage.WorkflowStore;
 import com.anode.workflow.util.Strings;
 import java.util.List;
@@ -132,6 +135,7 @@ public class RuntimeService {
     protected volatile String lastPendWorkBasket = null;
     protected volatile String lastPendStep = null;
     private List<Milestone> sla = null;
+    protected WorkflowStreams streams = null;
 
     /**
      * Constructs a new RuntimeService with required dependencies.
@@ -216,7 +220,84 @@ public class RuntimeService {
         }
     }
 
+    /**
+     * Gives this service a stream hub: tasks and routes then get the case stream from {@link
+     * WorkflowContext#getStream()}, the stream is closed when the case completes and reopened when
+     * it is reopened, and with {@link com.anode.workflow.stream.StreamOptions#lifecycleEvents()}
+     * case and step events are published to {@link WorkflowStreams#LIFECYCLE_TOPIC}.
+     *
+     * @return this service
+     */
+    public RuntimeService setStreams(WorkflowStreams streams) {
+        this.streams = streams;
+        return this;
+    }
+
+    public WorkflowStreams getStreams() {
+        return streams;
+    }
+
+    /** Case stream for tasks and routes, or null without a stream hub. */
+    CaseStream caseStream() {
+        return streams == null ? null : streams.forCase(workflowInfo.getCaseId());
+    }
+
+    /** Publishes a lifecycle event if enabled; stream failures never stop the case. */
+    void publishLifecycle(
+            LifecycleEvent.Type type, WorkflowContext ctx, String workBasket, String response) {
+        if (streams == null || !streams.options().lifecycleEvents()) {
+            return;
+        }
+        try {
+            streams.publish(
+                    workflowInfo.getCaseId(),
+                    WorkflowStreams.LIFECYCLE,
+                    new LifecycleEvent(
+                            type,
+                            ctx == null ? null : ctx.getStepName(),
+                            ctx == null ? null : ctx.getCompName(),
+                            ctx == null ? null : ctx.getExecPathName(),
+                            workBasket,
+                            response));
+        } catch (RuntimeException e) {
+            log.error(
+                    "Case id -> {}, could not publish {} to the stream",
+                    workflowInfo.getCaseId(),
+                    type,
+                    e);
+        }
+    }
+
+    private void streamCaseEvent(EventType event, WorkflowContext ctx) {
+        if (streams == null) {
+            return;
+        }
+        String caseId = workflowInfo.getCaseId();
+        try {
+            if (event == EventType.ON_PROCESS_REOPEN) {
+                streams.reopen(caseId);
+            }
+            LifecycleEvent.Type type =
+                    switch (event) {
+                        case ON_PROCESS_START -> LifecycleEvent.Type.CASE_STARTED;
+                        case ON_PROCESS_RESUME -> LifecycleEvent.Type.CASE_RESUMED;
+                        case ON_PROCESS_PEND -> LifecycleEvent.Type.CASE_PENDED;
+                        case ON_PROCESS_COMPLETE -> LifecycleEvent.Type.CASE_COMPLETED;
+                        case ON_PROCESS_REOPEN -> LifecycleEvent.Type.CASE_REOPENED;
+                        case ON_TICKET_RAISED -> LifecycleEvent.Type.TICKET_RAISED;
+                        case ON_PERSIST -> LifecycleEvent.Type.PERSISTED;
+                    };
+            publishLifecycle(type, ctx, ctx.getPendWorkBasket(), null);
+            if (event == EventType.ON_PROCESS_COMPLETE) {
+                streams.close(caseId);
+            }
+        } catch (RuntimeException e) {
+            log.error("Case id -> {}, stream update on {} failed", caseId, event, e);
+        }
+    }
+
     protected void invokeEventHandler(EventType event, WorkflowContext workflowContext) {
+        streamCaseEvent(event, workflowContext);
         invokeEvent(event, workflowContext);
         raiseSla(event, workflowContext);
         setPrevPendWorkbasket(event);

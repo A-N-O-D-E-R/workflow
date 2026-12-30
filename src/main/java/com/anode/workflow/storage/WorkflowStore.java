@@ -5,9 +5,9 @@ import java.io.Serializable;
 /**
  * Storage the engine persists its state through.
  *
- * <p>The engine stores four kinds of values under string keys: the {@code WorkflowDefinition} of a
- * case, its {@code WorkflowInfo} (execution state), its SLA as a {@code List<Milestone>}, and
- * audit-log entries as JSON strings. A store keeping text rather than live objects can use {@link
+ * <p>The engine stores these values under string keys: the {@code WorkflowDefinition} of a case,
+ * its {@code WorkflowInfo} (execution state), its SLA as a {@code List<Milestone>}, audit-log
+ * entries as JSON strings and, when streams are used, a {@code StreamState} per case. A store keeping text rather than live objects can use {@link
  * WorkflowJson} to convert them.
  */
 public interface WorkflowStore {

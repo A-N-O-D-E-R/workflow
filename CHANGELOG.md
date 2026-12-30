@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Workflow streams (`com.anode.workflow.stream`): a durable, offset-addressed event log per case,
+  persisted through the `WorkflowStore`. Topics, buffered publishers with batch interval,
+  force-flush, retries and (publisher id, sequence) deduplication, long-poll subscriptions that
+  resume from a saved offset, truncation, and optional engine lifecycle events.
+  `RuntimeService.setStreams` gives tasks `WorkflowContext.getStream()` and closes the stream when
+  the case completes. See `docs/concepts/workflow-streams.md`.
+
 ### Changed (0.2.0)
 - Jackson 3 (`tools.jackson`, 3.3.1) replaces Jackson 2 for `WorkflowJson` and `ExecPathMapper`;
   annotations remain `com.fasterxml.jackson.annotation`. `WorkflowJson` now writes SLA dates as

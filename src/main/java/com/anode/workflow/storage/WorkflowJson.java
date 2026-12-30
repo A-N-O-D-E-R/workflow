@@ -3,6 +3,7 @@ package com.anode.workflow.storage;
 import com.anode.workflow.entities.sla.Milestone;
 import com.anode.workflow.entities.workflows.WorkflowDefinition;
 import com.anode.workflow.entities.workflows.WorkflowInfo;
+import com.anode.workflow.stream.StreamState;
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
 import jakarta.persistence.Transient;
@@ -21,10 +22,10 @@ import tools.jackson.databind.json.JsonMapper;
  * JSON form of everything the engine persists through its DAO, for stores that keep text (a
  * database column, a file, a cache) rather than live Java objects.
  *
- * <p>The engine writes four kinds of objects: the {@link WorkflowDefinition} of a case, its {@link
- * WorkflowInfo} (execution state), its SLA as a list of {@link Milestone}s, and audit-log entries
- * (JSON strings). {@link #write} wraps each in an envelope naming its kind; {@link #read} only
- * rebuilds those four kinds, so a stored document can never make the reader instantiate an
+ * <p>The engine writes five kinds of objects: the {@link WorkflowDefinition} of a case, its {@link
+ * WorkflowInfo} (execution state), its SLA as a list of {@link Milestone}s, audit-log entries (JSON
+ * strings) and, with streams, its {@link StreamState}. {@link #write} wraps each in an envelope
+ * naming its kind; {@link #read} only rebuilds those five kinds, so a stored document can never make the reader instantiate an
  * arbitrary class.
  */
 public final class WorkflowJson {
@@ -34,7 +35,8 @@ public final class WorkflowJson {
         DEFINITION,
         INFO,
         SLA,
-        TEXT
+        TEXT,
+        STREAM
     }
 
     /**
@@ -71,6 +73,7 @@ public final class WorkflowJson {
             case WorkflowInfo i -> Kind.INFO;
             case List<?> l -> Kind.SLA;
             case String s -> Kind.TEXT;
+            case StreamState s -> Kind.STREAM;
             default ->
                     throw new IllegalArgumentException(
                             "Not a workflow object: " + value.getClass().getName());
@@ -104,6 +107,7 @@ public final class WorkflowJson {
                         case INFO -> MAPPER.treeToValue(value, WorkflowInfo.class);
                         case SLA -> MAPPER.treeToValue(value, SLA_TYPE);
                         case TEXT -> value.asString();
+                        case STREAM -> MAPPER.treeToValue(value, StreamState.class);
                     };
             return requested.cast(result);
         } catch (JacksonException e) {

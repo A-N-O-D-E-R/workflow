@@ -24,6 +24,7 @@ Essential concepts you need to understand:
 - [Crash Recovery](./concepts/crash-recovery.md) - Automatic recovery from failures
 - [Work Baskets](./concepts/work-baskets.md) - Human task management
 - [SLA Management](./concepts/sla-management-doc.md) - Milestone tracking and deadlines
+- [Workflow Streams](./concepts/workflow-streams.md) - Streaming case progress to subscribers
 
 ### 🏗️ Architecture
 Deep dive into how the engine works:
